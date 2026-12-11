@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Willow Bay · Die Abendfähre</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <canvas id="world"></canvas>
+    <section id="title">
+      <div class="brand">
+        <div class="seal">✦　 DIE ABENDFÄHRE 　✦</div>
+        <h1>Willow<br /><i>Bay</i></h1>
+        <button id="play">An Land gehen　→</button>
+      </div>
+    </section>
+    <div id="hud" hidden>
+      <div class="top">
+        <button id="clock" data-do="settings"></button
+        ><button id="coins" data-do="bag"></button>
+      </div>
+      <button id="goal" data-do="map"></button>
+      <div id="pad"><b></b></div>
+      <div class="tools">
+        <button data-do="bag">Tasche <kbd>I</kbd></button
+        ><button data-do="map">Karte <kbd>M</kbd></button
+        ><button data-do="settings" aria-label="Menü">☰</button>
+      </div>
+      <button id="use" data-do="use"></button>
+    </div>
+    <dialog id="panel"></dialog>
+    <div id="toast" role="status"></div>
+    <script src="three-r160.min.js"></script>
+    <script src="logic.js"></script>
+    <script src="world.js"></script>
+    <script src="actors.js"></script>
+    <script src="main.js"></script>
+  </body>
+</html>
