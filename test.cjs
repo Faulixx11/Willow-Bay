@@ -207,3 +207,31 @@ for (const k of ["land", "hotel", "walls", "debt", "earned", "spent", "bank"])
 assert.deepEqual(load(JSON.stringify(previous)), fresh("0.2"));
 assert.equal(new Set(BayDive.species).size, 34);
 console.log("Bank, expansions, design, landscape, save upgrade passed");
+const newcomer = Bay.arrive({
+  ...fresh("Uma"),
+  island: "Flieder",
+  layout: 2,
+  region: "south",
+  climate: "mild",
+  clock: "real",
+  birthday: "02-29",
+});
+assert.deepEqual(load(JSON.stringify(newcomer)), newcomer);
+act(newcomer, "camp", "2");
+act(newcomer, "quest");
+assert.equal(newcomer.stage, 0);
+for (const [feature, level] of Object.entries(Bay.locks)) {
+  newcomer.stage = level - 1;
+  assert.equal(Bay.open(newcomer, feature), false);
+  newcomer.stage = level;
+  assert.equal(Bay.open(newcomer, feature), true);
+}
+newcomer.stage = 0;
+act(newcomer, "feast");
+assert.equal(newcomer.story.ready, false);
+for (const i of [0, 1]) act(newcomer, "talk", i);
+for (const id of ["apple", "wood"]) act(newcomer, "gather", id);
+act(newcomer, "feast");
+assert.equal(newcomer.story.ready, true);
+assert.deepEqual(load(JSON.stringify(newcomer)), newcomer);
+console.log("New story gates and saved profile passed");

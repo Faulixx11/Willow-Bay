@@ -12,6 +12,7 @@ const files = [
   "diving.js",
   "logic.js",
   "world.js",
+  "terminal.js",
   "main.js",
 ];
 fs.mkdirSync("dist", { recursive: true });

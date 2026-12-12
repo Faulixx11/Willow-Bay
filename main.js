@@ -34,7 +34,7 @@ onresize = resize;
 resize();
 const world = makeWorld(scene),
   panel = $("panel"),
-  key = "willow-bay:v1";
+  key = location.hash === "#reise" ? "willow-bay:reise" : "willow-bay:v1";
 const voyages = makeVoyages(scene);
 let route = -1,
   today = BayCalendar.info(),
@@ -75,6 +75,19 @@ try {
   data = B.load(lastSave) || B.load(localStorage.getItem(key + "-backup"));
 } catch {}
 const saved = !!data;
+if (saved || location.hash === "#reise") {
+  const other = document.createElement("button");
+  other.textContent =
+    location.hash === "#reise"
+      ? "Zum ersten Spielstand"
+      : "Zweite Insel · eigener Spielstand";
+  other.style.cssText = "display:block;margin:12px auto;font-size:14px";
+  other.onclick = () => {
+    location.hash = location.hash === "#reise" ? "" : "reise";
+    location.reload();
+  };
+  $("play").after(other);
+}
 data ||= B.fresh("Sam");
 if (saved) $("play").textContent = "Weiterspielen　→";
 const keys = new Set(),
@@ -300,7 +313,73 @@ world.inside.add(wall);
 function sameRoom(p) {
   return p.inside === inside && (!inside || (p.room || 0) === roomIndex);
 }
+const hearth = new T.Group();
+world.outside.add(hearth);
+const flame = new T.Mesh(
+  new T.IcosahedronGeometry(0.42, 1),
+  new T.MeshBasicMaterial({ color: 0xffae33 }),
+);
+flame.position.y = 0.57;
+hearth.add(flame);
+for (let i = 0; i < 8; i++) {
+  const rock = new T.Mesh(
+    new T.DodecahedronGeometry(0.24),
+    new T.MeshStandardMaterial({ color: 0x806758 }),
+  );
+  rock.position.set(
+    Math.sin((i * Math.PI) / 4) * 0.68,
+    0.16,
+    Math.cos((i * Math.PI) / 4) * 0.68,
+  );
+  hearth.add(rock);
+}
+const firelight = new T.PointLight(0xff9c45, 4, 5);
+firelight.position.y = 1.1;
+hearth.add(firelight);
+let setupKey = "",
+  crossing = 0;
+const escapeText = (text) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const campNames = ["Westwiese", "Sonnenhang", "Strandhain"];
+const unlocks = [
+  "Angel, Insekten und Archiv",
+  "Küstenmarkt",
+  "Wohnhaus und Inselbank",
+  "Küche",
+  "Tauchbucht",
+  "Fähre und Designstudio",
+  "Inselgestaltung und Bernsteinstrand",
+  "Nebelwald",
+];
+const activePeople = () => people.filter((p) => p.model.visible);
+function campSpot() {
+  if (!data.story || data.story.camp < 0 || data.stage >= 3) return null;
+  const c = world.camps[data.story.camp];
+  return { x: c.x, z: c.z + 2, type: "tent" };
+}
 function refresh() {
+  const story = data.story;
+  hearth.visible = !!story && !story.ready && story.camp >= 0;
+  const nextKey = story
+    ? [story.camp, story.layout, data.stage, story.region, story.climate].join(
+        ":",
+      )
+    : "legacy";
+  if (nextKey !== setupKey) {
+    if (!setupKey) hour = story ? "auto" : "day";
+    setupKey = nextKey;
+    world.setup(
+      story?.layout ?? 0,
+      story?.camp ?? null,
+      story ? data.stage : 12,
+    );
+
+    stamp = "";
+  }
+  people.forEach(
+    (p, i) => (p.model.visible = !story || i < 2 + Math.min(10, data.stage)),
+  );
+
   reception.visible = lobby();
   wall.material.color.set(
     [0xf8ddaa, 0xaad7af, 0xb6ade8, 0xed9b99, 0x83ccda, 0xe9aa57][
@@ -311,6 +390,16 @@ function refresh() {
   if (stamp !== day) {
     stamp = day;
     today = BayCalendar.info();
+    if (story?.region === "south")
+      today.season =
+        {
+          Winter: "Sommer",
+          Sommer: "Winter",
+          Frühling: "Herbst",
+          Herbst: "Frühling",
+        }[today.season] || today.season;
+    if (story?.climate === "warm" && today.weather === "Schneefall")
+      today.weather = "Regen";
   }
   if (route >= 0)
     voyages.points.forEach(
@@ -340,7 +429,10 @@ function refresh() {
     if (!p.inside) mesh.position.y = BayLand.height(data, p);
   }
   for (let r of resources)
-    r.model.visible = !(Date.now() - data.harvested[r.i] < 90000);
+    r.model.visible =
+      (!story || data.stage >= 1 || B.items[r.id].kind !== "bug") &&
+      (!campSpot() || distance(r, world.camps[story.camp]) > 1.8) &&
+      !(Date.now() - data.harvested[r.i] < 90000);
   if (world.beaconLight) world.beaconLight.visible = data.stage >= 6;
   $("coins").textContent = "◉  " + data.coins;
   const [title, goal] = B.goal(data).split(" · ");
@@ -354,22 +446,27 @@ function refresh() {
       : goal);
 }
 function act(action, id) {
+  const stage = data.stage;
   let msg = B.act(data, action, id);
+  if (data.stage > stage && data.story && unlocks[stage])
+    msg += " Neu: " + unlocks[stage] + ".";
   save();
   refresh();
   tone(660);
   return msg;
 }
 const btn = (a, label, id = "", cls = "") =>
-  '<button class="' +
-  cls +
-  '" data-do="' +
-  a +
-  '" data-key="' +
-  id +
-  '">' +
-  label +
-  "</button>";
+  !B.open(data, a)
+    ? ""
+    : '<button class="' +
+      cls +
+      '" data-do="' +
+      a +
+      '" data-key="' +
+      id +
+      '">' +
+      label +
+      "</button>";
 function show(title, body, feedback = "") {
   keys.clear();
   stick.x = stick.z = 0;
@@ -384,6 +481,10 @@ function show(title, body, feedback = "") {
   if (!panel.open) panel.showModal();
 }
 function close() {
+  if (hearth.visible && data.story?.ready) {
+    hour = "auto";
+    hearth.visible = false;
+  }
   panel.close();
   mode = "";
   keys.clear();
@@ -397,7 +498,36 @@ const row = (text, action, detail = "") =>
   action +
   "</div>";
 function menu(kind, msg = "") {
+  if (!B.open(data, kind))
+    return notify(
+      "Freischaltung: Kapitel " + (B.locks[kind] || "Willkommensabend"),
+    );
   mode = kind;
+  if (kind === "camp" || (kind === "journal" && data.story?.camp === -1)) {
+    return show(
+      "Willkommen auf " + escapeText(data.story.island),
+      "<p>Mira wartet am Dorfplatz. Wo möchtest du dein Zelt aufstellen?</p>" +
+        campNames
+          .map((label, i) =>
+            row(
+              label,
+              btn("camp", "Hier wohnen", i),
+              ["Westlich vom Platz", "Am östlichen Weg", "Nah am Anleger"][i],
+            ),
+          )
+          .join(""),
+    );
+  }
+  if (kind === "journal" && data.story && !data.story.ready)
+    return show(
+      "Der erste Abend",
+      "<p>" +
+        B.goal(data) +
+        "</p><p>Gehe mit WASD oder dem Stick. Nähere dich einem Ziel und drücke E oder tippe auf die Aktion. Am Kompass findet das Treffen statt.</p>" +
+        btn("map", "Karte") +
+        btn("bag", "Tasche"),
+    );
+
   const bag = Object.entries(data.bag).filter(([, n]) => n > 0);
   const goods =
     bag
@@ -484,7 +614,9 @@ function menu(kind, msg = "") {
       )
       .join("");
     show(
-      "Inseljournal",
+      data.story
+        ? escapeText(data.story.island) + " · Journal"
+        : "Inseljournal",
       '<section class="postcard"><strong>' +
         today.season +
         " · " +
@@ -521,10 +653,14 @@ function menu(kind, msg = "") {
         btn("bank", "Inselbank") +
         btn("photo", "Foto speichern") +
         (inside && !lobby() ? btn("home", "Zimmer wechseln") : "") +
-        "<h3>Fahrplan</h3>" +
+        (data.story && data.stage < 6
+          ? "<p>Als Nächstes: " + unlocks[data.stage] + "</p>"
+          : "<h3>Fahrplan</h3>") +
         (route >= 0
           ? btn("return", "Zurück nach Willow Bay", "", "primary")
-          : remaining),
+          : data.story && data.stage < 6
+            ? ""
+            : remaining),
       msg,
     );
     return;
@@ -533,6 +669,7 @@ function menu(kind, msg = "") {
     return show(
       "Nachbarschaft",
       B.npcs
+        .slice(0, activePeople().length)
         .map((n, i) =>
           row(
             n.name,
@@ -701,12 +838,19 @@ function menu(kind, msg = "") {
       "Inselkarte",
       '<svg viewBox="0 0 310 295"><rect width="310" height="295" rx="24" fill="#9adbd8"/><circle cx="155" cy="146" r="132" fill="#fbe4a6"/><circle cx="155" cy="146" r="113" fill="#a5ce8a"/>' +
         world.spots
-          .filter((p) => p.type !== "exit")
+          .filter((p) => p.type !== "exit" && B.open(data, p.type))
           .map((p) => dot(p, titles[p.type], "#47625a"))
           .join("") +
-        people.map((p) => dot(p, "", "#fff")).join("") +
+        activePeople()
+          .map((p) =>
+            dot(p, data.story && !data.story.ready ? B.names[p.i] : "", "#fff"),
+          )
+          .join("") +
+        (campSpot() ? dot(campSpot(), "Zelt", "#ae642a") : "") +
         dot(
-          inside ? world.spots.find((p) => p.type === "home") : pos,
+          inside
+            ? campSpot() || world.spots.find((p) => p.type === "home")
+            : pos,
           "Du",
           "#dc5241",
         ) +
@@ -848,10 +992,15 @@ function candidates() {
       { x: 0, z: -1.7, type: "hotel" },
       { x: 0, z: 4, type: "exit" },
     ].filter((p) => distance(p, pos) < 2.1);
-  let list = world.spots.filter((p) => (p.type === "exit") === inside);
+  let list = world.spots.filter(
+    (p) => (p.type === "exit") === inside && B.open(data, p.type),
+  );
+  if (!inside && campSpot()) list.push(campSpot());
+  if (!inside && data.story && !data.story.ready)
+    list.push({ type: "feast", x: 0, z: 0 });
   if (!inside)
     list.push(
-      ...people,
+      ...activePeople(),
       ...resources.filter((p) => p.model.visible),
       ...data.garden.map((p) => ({ ...p, type: "garden", source: p })),
     );
@@ -865,6 +1014,8 @@ function candidates() {
     .sort((a, b) => distance(a, pos) - distance(b, pos));
 }
 function label(p) {
+  if (p.type === "tent") return "Zelt betreten";
+  if (p.type === "feast") return "Willkommensabend";
   if (p.type === "dock") return "Heimfahrt";
   if (p.type === "treasure") return "Untersuchen";
   return p.type === "npc"
@@ -877,6 +1028,26 @@ function label(p) {
 }
 function interact(p) {
   if (!p) return menu("map");
+  if (p.type === "tent") return teleport(true, 0, 1.5);
+  if (p.type === "feast") {
+    const message = act("feast");
+    if (!data.story.ready) return notify(message);
+    hearth.visible = true;
+    hour = "sunset";
+    for (const [i, n] of people.slice(0, 2).entries()) {
+      n.x = i ? 1.6 : -1.6;
+      n.z = 0;
+    }
+    return show(
+      "Unter den Lichterketten",
+      "<p>" +
+        message +
+        "</p><p>Neu · Werkbank, Kamera, Tagesauftrag und Leuchtturm. Du erhältst 35 ◉ und drei Karottensamen.</p>" +
+        btn("celebrated", "Das Abenteuer beginnt", "", "primary"),
+    );
+  }
+  if (p.type === "exit" && campSpot())
+    return teleport(false, campSpot().x, campSpot().z);
   if (p.type === "dock") return teleport(false, 0, 21);
   if (p.type === "treasure") return notify(act("explore", route + ":" + p.i));
   if (p.type === "exit")
@@ -943,15 +1114,31 @@ function start() {
   close();
   makePlayer();
   refresh();
+  if (data.story?.camp === -1) return menu("camp");
+  if (data.story && !data.story.ready) return notify(B.goal(data));
   notify(act("daily") || "Willkommen zurück, " + data.name + "!");
 }
 $("play").onclick = () => {
   if (window.AudioContext) audio = new AudioContext();
   tone(440);
-  saved ? start() : menu("style");
+  if (saved) return start();
+  BayTerminal.open(panel, (profile) => {
+    data = B.arrive(profile);
+    makePlayer();
+    refresh();
+    save();
+    player.visible = false;
+    $("title").hidden = true;
+    crossing = performance.now();
+  });
 };
 panel.oncancel = (e) => {
   e.preventDefault();
+  if (data.story?.camp === -1) return;
+  if (hearth.visible && data.story?.ready) {
+    hour = "auto";
+    hearth.visible = false;
+  }
   if (playing) close();
   else panel.close();
 };
@@ -960,7 +1147,24 @@ document.addEventListener("click", (e) => {
   if (!target) return;
   const { do: a, key: id } = target.dataset;
   switch (a) {
+    case "celebrated":
+      hour = "auto";
+      hearth.visible = false;
+      return close();
+    case "camp": {
+      act("camp", id);
+      const spot = campSpot();
+      teleport(false, spot.x, spot.z);
+      data.placed.push(
+        { id: "bed", inside: true, x: -3, z: -2, rotation: 0 },
+        { id: "lamp", inside: true, x: 3, z: -2, rotation: 0 },
+      );
+      save();
+      refresh();
+      return notify("Zelt bezogen · Folge der Karte zu Mira und Jori.");
+    }
     case "close":
+      if (data.story?.camp === -1) return;
       return close();
     case "begin":
       if (!playing) data = B.fresh($("name").value);
@@ -1172,7 +1376,11 @@ function frame(ms) {
   const t = ms / 1000,
     dt = Math.min(0.06, t - prev);
   prev = t;
-  const now = new Date(),
+  if (hearth.visible) flame.scale.y = 1.3 + Math.sin(t * 9) * 0.22;
+  const now =
+      data.story?.clock === "fast"
+        ? new Date(data.story.start + (Date.now() - data.story.start) * 12)
+        : new Date(),
     h =
       hour === "auto"
         ? now.getHours()
@@ -1263,6 +1471,7 @@ function frame(ms) {
   player.rotation.y = playing ? angle : 0;
   player.userData.animate(t, moving);
   for (const p of people) {
+    if (!p.model.visible) continue;
     const schedule =
       now.getHours() < 10 ? [0, 14] : now.getHours() < 17 ? [0, 0] : [5, 4];
     const phase = t * 0.29 + p.i * 3 + now.getHours(),
@@ -1326,6 +1535,23 @@ function frame(ms) {
   camera.lookAt(focus.x, 0.72, focus.z);
   sun.position.set(focus.x - 12, dusk ? 10 : 24, focus.z + 9);
   sun.target.position.set(focus.x, 0, focus.z);
+  if (crossing) {
+    const progress = Math.min(1, (ms - crossing) / 5200),
+      boat = world.arrival(progress);
+    camera.position.set(
+      12 - progress * 7,
+      23 - progress * 15,
+      boat.z + 19 - progress * 8,
+    );
+    camera.lookAt(boat.x, 0, boat.z - 10 * (1 - progress));
+    if (progress >= 1) {
+      crossing = 0;
+      player.visible = true;
+      pos.x = 0;
+      pos.z = 22;
+      start();
+    }
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

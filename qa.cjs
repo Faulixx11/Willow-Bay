@@ -25,9 +25,40 @@ const { chromium } = require("playwright"),
     };
     await shot("title");
     await p.click("#play");
-    await p.click("[data-do=begin]");
+    await shot("terminal");
+    await p.click("#terminalNext");
+    for (let step = 1; step < 4; step++) await p.click("#terminalNext");
+    await p.click("[data-do=camp][data-key='0']", { timeout: 15000 });
+    assert.deepEqual(
+      await p.evaluate(() => {
+        close();
+        teleport(false, 0, 4);
+        return [data.story.camp, people.filter((x) => x.model.visible).length];
+      }),
+      [0, 2],
+    );
+    // Continue the existing regression suite with its required unlocks.
+    await p.evaluate(() => {
+      if (B.open(data, "shop") || B.open(data, "fish") || B.open(data, "dive"))
+        throw Error("premature unlock");
+      interact(people[0]);
+      close();
+      interact(people[1]);
+      close();
+      for (const id of ["apple", "wood"])
+        interact(resources.find((r) => r.id === id && r.model.visible));
+      teleport(false, 0, 0);
+      interact(candidates().find((c) => c.type === "feast"));
+      if (!data.story.ready || !B.open(data, "beacon"))
+        throw Error("feast failed");
+      close();
+      teleport(false, 0, 4);
+      data.stage = 3;
+      refresh();
+      save();
+    });
     await shot("village");
-    assert.ok(await p.evaluate(()=>world.spots.every(p=>clearAt(p))));
+    assert.ok(await p.evaluate(() => world.spots.every((p) => clearAt(p))));
 
     await p.keyboard.down("d");
     await p.waitForTimeout(500);
@@ -88,14 +119,20 @@ const { chromium } = require("playwright"),
       place("stool");
       close();
     });
-    assert.equal(await p.evaluate(() => data.placed.length), 1);
-    await p.evaluate(()=>interact({...data.placed[0],source:data.placed[0],type:'placed'}));
-    await p.click('[data-do=dye]');
+    assert.equal(await p.evaluate(() => data.placed.length), 3);
+    await p.evaluate(() =>
+      interact({
+        ...data.placed.at(-1),
+        source: data.placed.at(-1),
+        type: "placed",
+      }),
+    );
+    await p.click("[data-do=dye]");
     await shot("furnished");
     await p.reload();
     await p.click("#play");
-    assert.equal(await p.evaluate(() => data.placed.length), 1);
-    assert.equal(await p.evaluate(()=>data.placed[0].dye),1);
+    assert.equal(await p.evaluate(() => data.placed.length), 3);
+    assert.equal(await p.evaluate(() => data.placed.at(-1).dye), 1);
     console.log("Placement and dye persisted");
   } finally {
     await b.close();

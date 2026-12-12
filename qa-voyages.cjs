@@ -22,8 +22,25 @@ const { chromium } = require("playwright"),
         require("url").pathToFileURL(process.cwd() + "/dist/index.html").href,
     );
     await p.click("#play");
+    await p.click("#terminalNext");
     await p.selectOption("#hat", "straw");
-    await p.click("[data-do=begin]");
+    for (let step = 1; step < 4; step++) await p.click("#terminalNext");
+    await p.click("[data-do=camp][data-key='0']", { timeout: 15000 });
+    assert.deepEqual(
+      await p.evaluate(() => {
+        close();
+        teleport(false, 0, 4);
+        return [data.story.camp, people.filter((x) => x.model.visible).length];
+      }),
+      [0, 2],
+    );
+    // Continue the existing regression suite with its required unlocks.
+    await p.evaluate(() => {
+      data.story.ready = true;
+      data.stage = 4;
+      refresh();
+      save();
+    });
     await p.click("#goal");
     assert.equal(await p.locator("[data-do=travel]").count(), 0);
     await p.click("[data-do=kitchen]");
@@ -93,10 +110,10 @@ const { chromium } = require("playwright"),
       angle = Math.PI;
       place("stool");
     });
-    assert.equal(await p.evaluate(() => data.placed[0].room), 1);
+    assert.equal(await p.evaluate(() => data.placed.at(-1).room), 1);
     await p.evaluate(() => teleport(true, 0, 1.5));
     assert.equal(
-      await p.evaluate(() => props.get(data.placed[0]).visible),
+      await p.evaluate(() => props.get(data.placed.at(-1)).visible),
       false,
     );
     await p.evaluate(() => {
@@ -110,7 +127,7 @@ const { chromium } = require("playwright"),
     await p.reload();
     await p.click("#play");
     assert.ok(
-      await p.evaluate(() => data.bank > 0 && data.placed[0].room === 1),
+      await p.evaluate(() => data.bank > 0 && data.placed.at(-1).room === 1),
     );
     assert.deepEqual(errors, []);
     console.log(

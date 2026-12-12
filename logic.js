@@ -359,6 +359,81 @@ globalThis.Bay = (() => {
         s.collection.length >= 12,
     ],
   );
+  const locks = {
+    fish: 1,
+    archive: 1,
+    catalog: 1,
+    shop: 2,
+    buy: 2,
+    sell: 2,
+    home: 3,
+    bank: 3,
+    finance: 3,
+    upgrade: 3,
+    repay: 3,
+    deposit: 3,
+    withdraw: 3,
+    kitchen: 4,
+    cook: 4,
+    dive: 5,
+    diveAction: 5,
+    hotel: 6,
+    hotelAction: 6,
+    land: 7,
+    landAction: 7,
+  };
+  function open(s, key) {
+    if (!s.story) return true;
+    if (
+      !s.story.ready &&
+      [
+        "quest",
+        "beacon",
+        "craft",
+        "workbench",
+        "errand",
+        "gift",
+        "photo",
+      ].includes(key)
+    )
+      return false;
+    return s.stage >= (locks[key] || 0);
+  }
+  function arrive(p) {
+    const s = fresh(p.name);
+    for (const k of ["skin", "color", "hair", "hairStyle", "hat"]) s[k] = p[k];
+    s.story = {
+      island: p.island,
+      birthday: p.birthday,
+      region: p.region,
+      climate: p.climate,
+      layout: p.layout,
+      clock: p.clock,
+      start: Date.now(),
+      camp: -1,
+      ready: false,
+    };
+    s.bag = {};
+    s.coins = 0;
+    return s;
+  }
+  function validStory(p) {
+    return (
+      object(p) &&
+      text(p.island) &&
+      text(p.birthday) &&
+      /^\d{2}-\d{2}$/.test(p.birthday) &&
+      ["north", "south"].includes(p.region) &&
+      ["warm", "mild"].includes(p.climate) &&
+      [0, 1, 2].includes(p.layout) &&
+      ["real", "fast"].includes(p.clock) &&
+      whole(p.start) &&
+      p.start <= 8640000000000 &&
+      [-1, 0, 1, 2].includes(p.camp) &&
+      typeof p.ready === "boolean" &&
+      (!p.ready || p.camp >= 0)
+    );
+  }
   function fresh(name) {
     return {
       version: 1,
@@ -415,6 +490,7 @@ globalThis.Bay = (() => {
     try {
       const s = JSON.parse(raw);
       if (!object(s)) return null;
+      if (s.story !== undefined && !validStory(s.story)) return null;
       const defaults = fresh(s.name);
       for (const field of [
         "land",
@@ -512,6 +588,29 @@ globalThis.Bay = (() => {
     }
   }
   function goal(s) {
+    if (s.story && !s.story.ready) {
+      if (s.story.camp < 0)
+        return "Land in Sicht · Wähle im Journal deinen Zeltplatz.";
+      if (!s.met[0] || !s.met[1])
+        return (
+          "Zwei neue Gesichter · Sprich mit " +
+          (!s.met[0] && !s.met[1]
+            ? "Mira und Jori"
+            : !s.met[0]
+              ? "Mira"
+              : "Jori") +
+          " am Platz. Karte mit M."
+        );
+      if (!s.bag.wood || !s.bag.apple)
+        return (
+          "Ein Feuer am Platz · Sammle Treibholz " +
+          Math.min(s.bag.wood || 0, 1) +
+          "/1 und Apfel " +
+          Math.min(s.bag.apple || 0, 1) +
+          "/1."
+        );
+      return "Willkommensabend · Gehe zum Kompass in der Dorfmitte und drücke E.";
+    }
     const q = quests[s.stage];
     if (q) return q[0] + " · " + q[1];
     const total = Object.keys(items).filter(collectible).length;
@@ -599,6 +698,28 @@ globalThis.Bay = (() => {
     if (action === "hotelAction")
       return s.stage >= 6 ? BayHotel.act(s, key) : "Die Abendfähre fehlt noch.";
     if (action === "diveAction") return BayDive.act(s, key);
+    if (!open(s, action)) return "Noch nicht freigeschaltet.";
+    if (action === "camp") {
+      if (!s.story || s.story.camp !== -1 || ![0, 1, 2].includes(Number(key)))
+        return "Platz bereits gewählt.";
+      s.story.camp = Number(key);
+      return "Dein Zelt steht bereit!";
+    }
+    if (action === "feast") {
+      if (
+        !s.story ||
+        s.story.ready ||
+        s.story.camp < 0 ||
+        !s.met[0] ||
+        !s.met[1] ||
+        !pay(s, { wood: 1, apple: 1 })
+      )
+        return goal(s);
+      s.story.ready = true;
+      s.coins += 35;
+      give(s, "seed", 3);
+      return "Jori teilt den Bratapfel. Mira entfaltet eine alte Karte: „Siehst du den dunklen Punkt im Nordosten? Dort hat früher jeden Abend ein Licht gebrannt.“";
+    }
     const day = dayKey();
     if (action === "errand") {
       const event = BayCalendar.info();
@@ -630,9 +751,21 @@ globalThis.Bay = (() => {
     if (action === "daily") {
       if (s.daily === day) return "";
       s.daily = day;
-      const bonus = 12 + s.stage * 3;
+      const birthday =
+        s.story &&
+        s.story.birthday ===
+          day
+            .split("-")
+            .slice(1)
+            .map((x) => x.padStart(2, "0"))
+            .join("-");
+      const bonus = 12 + s.stage * 3 + (birthday ? 80 : 0);
       s.coins += bonus;
-      return "Fährpost · " + bonus + " Willow Coins für deinen Tag!";
+      return (
+        (birthday ? "Alles Gute zum Geburtstag! · " : "Fährpost · ") +
+        bonus +
+        " Willow Coins für deinen Tag!"
+      );
     }
     if (action === "quest") {
       const next = quests[s.stage];
@@ -706,6 +839,9 @@ globalThis.Bay = (() => {
   }
   return {
     routes,
+    arrive,
+    open,
+    locks,
     dayKey,
     crops,
     dishes,

@@ -429,9 +429,43 @@ window.makeWorld = function makeWorld(scene) {
         0.095,
       );
   }
+  const sites = [];
   function cottage(x, z, roof, wall, kind) {
-    const house = group(village, x, 0, z);
-    shade(village, x, z, 3.53, 2.68);
+    // Keep planned building footprints visible before each opening.
+    const building = group(outside),
+      lot = group(outside);
+    const house = group(building, x, 0, z);
+    shade(building, x, z, 3.53, 2.68);
+    box(lot, 0xd7b389, x, 0.07, z, 5.9, 0.13, 3.8);
+    for (const i of [-1, 1]) {
+      for (const j of [-1, 1]) {
+        tube(lot, timber, x + i * 2.88, 0.4, z + j * 1.82, 0.11, 0.85);
+        orb(lot, cream, x + i * 2.88, 0.87, z + j * 1.82, 0.13, 0.09, 0.13);
+      }
+      box(lot, timber, x, 0.52, z + i * 1.82, 5.8, 0.1, 0.1);
+      box(lot, timber, x + i * 2.88, 0.52, z, 0.1, 0.1, 3.65);
+      box(lot, plank, x - 1.6, 0.23, z + i * 0.16, 2.4, 0.19, 0.26);
+    }
+    for (let i = 0; i < 5; i++) {
+      const sign = box(
+        lot,
+        i % 2 ? roof : cream,
+        x + i * 0.38 - 0.76,
+        0.55,
+        z + 1.91,
+        0.39,
+        0.42,
+        0.04,
+      );
+      sign.rotation.z = 0.15;
+    }
+    sites.push({
+      building,
+      lot,
+      unlock: { home: 3, shop: 2, archive: 1 }[kind],
+    });
+    batch(lot);
+    lot.visible = false;
     for (const dx of [-1.46, 0, 1.46]) block(x + dx, z, 1.96);
     box(house, 0x957769, 0, 0.23, 0, 5, 0.47, 3.8);
     box(house, wall, 0, 1.58, 0, 4.8, 2.64, 3.6);
@@ -516,6 +550,7 @@ window.makeWorld = function makeWorld(scene) {
   cottage(-6, -4.7, 0xcf5c40, 0xffe2a8, "home");
   cottage(6, -4.7, 0x327e83, 0xffd271, "shop");
   cottage(0, -12, 0x5577a0, cream, "archive");
+  for (const site of sites) batch(site.building);
   spot("home", -6, -1.6);
   spot("shop", 6, -1.5);
   spot("archive", 0, -9);
@@ -1084,6 +1119,141 @@ window.makeWorld = function makeWorld(scene) {
     pool.scale.setScalar(2.3);
     lanterns.add(pool);
   }
+  const camps = [
+    { x: -8, z: 9 },
+    { x: 5, z: 8 },
+    { x: -8, z: 13 },
+  ];
+  const tent = group(outside);
+  shade(tent, 0, 0, 1.85, 1.48);
+  box(tent, plank, 0, 0.14, 0, 2.98, 0.23, 2.45);
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const panel = box(
+        tent,
+        i % 2 ? 0xf8c260 : 0xffdc84,
+        0.75 * sign,
+        1.21,
+        i * 0.55 - 1.1,
+        2.64,
+        0.095,
+        0.557,
+      );
+      panel.rotation.z = -sign * 0.94;
+    }
+    box(tent, timber, 0.75 * sign, 1.21, 1.24, 2.62, 0.09, 0.09).rotation.z =
+      -sign * 0.94;
+  }
+  tube(tent, timber, 0, 1.26, -1.15, 0.055, 2.48);
+  box(tent, teal, 0.63, 0.43, 0, 0.62, 0.3, 1.94);
+  box(tent, cream, 0.63, 0.63, -0.62, 0.56, 0.15, 0.44);
+  box(tent, timber, -0.69, 0.46, 0.56, 0.56, 0.47, 0.52);
+  tube(tent, gold, -0.69, 0.9, 0.56, 0.14, 0.36, "glow");
+  tube(tent, ink, -0.69, 1.1, 0.56, 0.18, 0.055);
+  batch(tent);
+  tent.visible = false;
+  const tentBlock = { x: 0, z: 0, r: 1.28 };
+  // Lay out new coast silhouettes beyond walking radius. No old resource IDs move.
+  const shores = [-1.52, PI, 1.48].map((center, variant) => {
+    const g = group(outside);
+    for (let i = -6; i <= 6; i++) {
+      const a = center + i * 0.075,
+        r = 26.4 + 0.38 * Math.cos(i * 2);
+      const x = Math.sin(a) * r,
+        z = Math.cos(a) * r,
+        h = 2.4 + 1.15 * Math.sin(i * 1.7);
+      const spit = group(g, x, 0, z);
+      spit.rotation.y = a;
+      const cliff =
+        variant === 1 ? 4.8 - 0.38 * Math.abs(i) : variant === 0 ? h : 0.6;
+      part(
+        spit,
+        "rock",
+        variant === 0 ? 0xc27c55 : 0x938f9a,
+        0,
+        cliff * 0.34,
+        0,
+        1.85,
+        cliff * 0.75,
+        1.73,
+      );
+      orb(
+        spit,
+        variant === 0 ? 0xe7be82 : leaves[1],
+        0,
+        cliff,
+        0,
+        1.5,
+        0.31,
+        1.54,
+      );
+      if (variant === 2) {
+        tube(spit, timber, 0, 1.6, 0, 0.18, 2.2);
+        for (let j = 0; j < 3; j++)
+          orb(
+            spit,
+            [0xe58592, 0xffc1bc, 0xffe6ce][j],
+            0,
+            2.15 + j * 0.51 + h * 0.22,
+            0,
+            1.45 - j * 0.28,
+            1.04,
+            1.35 - j * 0.3,
+            "leaf",
+          );
+      } else if (variant === 1 && Math.abs(i) <= 1) {
+        box(spit, 0x68cfdf, 0, 2.36, -1.65, 2.08, 4.76, 0.46);
+        for (let j = 0; j < 6; j++) {
+          box(
+            spit,
+            j % 2 ? 0xd4f8ff : 0x90eaff,
+            j * 0.33 - 0.84,
+            2.42,
+            -1.9,
+            0.16,
+            4.54,
+            0.11,
+          );
+          orb(
+            spit,
+            cream,
+            j * 0.38 - 1,
+            0.21,
+            -2.16,
+            0.49,
+            0.28 + 0.18 * (j % 2),
+            0.38,
+          );
+        }
+      } else if (variant === 0) {
+        tube(spit, 0xf1bc86, 0, cliff * 0.54, 0, 1.72, 0.22);
+      }
+    }
+    batch(g);
+    g.visible = false;
+    return g;
+  });
+  function setup(layout, camp, stage) {
+    const legacy = camp == null;
+    shores.forEach((g, i) => (g.visible = !legacy && i === layout));
+    for (const site of sites) {
+      site.building.visible = legacy || stage >= site.unlock;
+      site.lot.visible = !site.building.visible;
+    }
+    const idx = blocks.indexOf(tentBlock);
+    tent.visible = !!camps[camp] && !legacy && stage < 3;
+    if (tent.visible) {
+      const { x, z } = camps[camp];
+      tent.position.set(x, 0, z);
+      Object.assign(tentBlock, { x, z });
+      if (idx < 0) blocks.push(tentBlock);
+    } else if (idx >= 0) blocks.splice(idx, 1);
+  }
+  function arrival(progress) {
+    const left = 1 - T.MathUtils.clamp(progress, 0, 1);
+    ferry.position.z = 27.1 + 22 * left * left;
+    return ferry.position;
+  }
   function update(t, breeze, dark = false) {
     clock.value = t;
     wind.value = Number.isFinite(breeze)
@@ -1111,5 +1281,8 @@ window.makeWorld = function makeWorld(scene) {
     furniture,
     resource,
     beaconLight,
+    camps,
+    setup,
+    arrival,
   };
 };
