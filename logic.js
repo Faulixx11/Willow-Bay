@@ -40,6 +40,72 @@ globalThis.Bay = (() => {
     seed: [["seed", "Karottensaat", 3]],
     crop: [["carrot", "Karotte", 16]],
   };
+  const crops = {
+    seed: "carrot",
+    tomatoSeed: "tomato",
+    cornSeed: "corn",
+    pumpkinSeed: "pumpkin",
+    potatoSeed: "potato",
+  };
+  const dishes = {
+    salad: ["Gartensalat", 38, { tomato: 1, carrot: 1 }],
+    soup: ["Kürbiscreme", 56, { pumpkin: 1, potato: 1 }],
+    mash: ["Maisstampf", 44, { corn: 1, potato: 1 }],
+    pie: ["Honigkuchen", 46, { apple: 2, honey: 1 }],
+    skewer: ["Grillspieß", 50, { corn: 1, tomato: 1 }],
+    stew: ["Hafen-Eintopf", 92, { tomato: 1, potato: 1, carrot: 1, corn: 1 }],
+    juice: ["Sonnenmost", 36, { carrot: 1, apple: 1 }],
+    roast: ["Ofenkürbis", 44, { pumpkin: 1, honey: 1 }],
+  };
+  catalog.meal = Object.entries(dishes).map(([id, [label, value]]) => [
+    id,
+    label,
+    value,
+  ]);
+  for (const [id, label, price] of [
+    ["tomato", "Tomate", 18],
+    ["corn", "Mais", 19],
+    ["pumpkin", "Kürbis", 26],
+    ["potato", "Kartoffel", 15],
+  ]) {
+    catalog.seed.push([id + "Seed", label + " · Saat", Math.ceil(price / 4)]);
+    catalog.crop.push([id, label, price]);
+  }
+  catalog.furniture.push(
+    ["piano", "Hafenklavier", 62],
+    ["parasol", "Sonnenschirm", 40],
+    ["sofa", "Dünensofa", 56],
+    ["fountain", "Quellbrunnen", 60],
+  );
+  function series(kind, labels, base) {
+    catalog[kind] ??= [];
+    labels
+      .split("|")
+      .forEach((label, i) =>
+        catalog[kind].push([kind + i, label, base + i * 3]),
+      );
+  }
+  series(
+    "fish",
+    "Scholle|Makrele|Kabeljau|Meeräsche|Aal|Seezunge|Sardine|Knurrhahn|Steinbutt|Flunder|Hornhecht|Sonnenbarsch",
+    14,
+  );
+  series(
+    "bug",
+    "Admiral|Zitronenfalter|Schwalbenschwanz|Tagpfauenauge|Hummel|Glühwürmchen|Prachtkäfer|Bockkäfer|Schillerfalter|Distelfalter|Kohlweißling|Sandbiene",
+    10,
+  );
+  series("sea", "Seestern|Seeigel|Anemone|Seegurke|Einsiedlerkrebs|Sepia", 26);
+  series(
+    "fossil",
+    "Ammonit|Bernsteinfliege|Trilobit|Farnabdruck|Donnerkeil|Urkoralle",
+    28,
+  );
+  series(
+    "forest",
+    "Moosquarz|Nebelpilz|Mondmoos|Baumperle|Silberzapfen|Glasfarn",
+    30,
+  );
   const dayKey = () => {
     const d = new Date();
     return [d.getFullYear(), d.getMonth() + 1, d.getDate()].join("-");
@@ -49,7 +115,7 @@ globalThis.Bay = (() => {
     return catalog.furniture[
       Math.floor(
         Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000,
-      ) % 8
+      ) % catalog.furniture.length
     ][0];
   };
   for (const [kind, rows] of Object.entries(catalog)) {
@@ -71,6 +137,10 @@ globalThis.Bay = (() => {
   }
 
   const recipes = {
+    piano: { wood: 6, stone: 3, shell: 2 },
+    parasol: { wood: 3, flower: 3 },
+    sofa: { wood: 4, flower: 4 },
+    fountain: { stone: 6, shell: 2 },
     stool: { wood: 2 },
     bench: { wood: 3, stone: 2 },
     table: { wood: 4, stone: 2 },
@@ -147,6 +217,57 @@ globalThis.Bay = (() => {
         "In meinem ersten Buch war die letzte Seite leer. Jetzt weiß ich, wessen Ankunft dort hingehört.",
     },
   ];
+  for (const [name, request, hello, wish, thanks, secret] of [
+    [
+      "Tilda",
+      "carrot",
+      "Ich folge den Spuren im Sand. Heute führen sie zu dir.",
+      "Hast du eine Karotte für meine Wanderpause?",
+      "Knackiger als jeder Zweig!",
+      "Ich habe deine Spur in Ton abgeformt. Für das Inselarchiv.",
+    ],
+    [
+      "Milo",
+      "apple",
+      "Ich teste Hängematten. Beruflich natürlich.",
+      "Ein Apfel hält mich bis zum Abend wach.",
+      "Den Kern pflanze ich am Lieblingsplatz.",
+      "Im Schlaf höre ich manchmal den alten Schiffschor.",
+    ],
+    [
+      "Runa",
+      "stone",
+      "Ich baue Türme, bis die Flut sie holt.",
+      "Findest du einen Kieselstein für die Spitze?",
+      "Der hält sogar bei Seitenwind!",
+      "Morgen bauen wir gemeinsam den höchsten Turm.",
+    ],
+    [
+      "Thea",
+      "corn",
+      "Mein Boot hat zwei Paddel. Beide gehören zu mir.",
+      "Ich hätte gern Mais für den Ausflug.",
+      "Korn für Korn bis zum Horizont!",
+      "Unter dem Steg lebt eine ausgesprochen höfliche Krabbe.",
+    ],
+    [
+      "Nino",
+      "tomato",
+      "Ich schreibe winzige Kochbücher.",
+      "Für die rote Soße fehlt eine Tomate.",
+      "Das reicht für drei Seiten!",
+      "Der Trick für meine Soße ist ein Löffel Apfelsaft.",
+    ],
+    [
+      "Wolke",
+      "flower",
+      "Ich stricke den Sonnenuntergang nach.",
+      "Eine Strandnelke wäre das perfekte Farbmuster.",
+      "Genau dieses Rosa!",
+      "Dein Schal hat ein geheimes Muster aus Wellen.",
+    ],
+  ])
+    npcs.push({ name, request, hello, wish, thanks, secret });
   const names = npcs.map((npc) => npc.name);
   const quests = [
     [
@@ -191,9 +312,60 @@ globalThis.Bay = (() => {
     ],
   ];
 
+  const routes = ["Korallenriff", "Bernsteinstrand", "Nebelwald"];
+  quests.push(
+    [
+      "Post aus dem Riff",
+      "Reise im Journal zum Korallenriff und spende einen Meeresfund im Archiv.",
+      {},
+      "Im Seesternmuster findest du den Kurs zum Bernsteinstrand.",
+      (s) => s.collection.some((id) => items[id].kind === "sea"),
+    ],
+    [
+      "Versteinerte Zeit",
+      "Spende einen Fund vom Bernsteinstrand und besuche den Turm.",
+      {},
+      "Ein Blattabdruck weist zum Nebelwald.",
+      (s) => s.collection.some((id) => items[id].kind === "fossil"),
+    ],
+    [
+      "Der Duft der Bäume",
+      "Bringe einen Waldschatz vom Nebelwald ins Archiv.",
+      {},
+      "Die Fähre bringt nun Gäste zum gemeinsamen Abendessen.",
+      (s) => s.collection.some((id) => items[id].kind === "forest"),
+    ],
+    [
+      "Lange Tafel",
+      "Koche im Journal einen Gartensalat und Honigkuchen für den Turm.",
+      { salad: 1, pie: 1 },
+      "Beim Essen entstehen Pläne für einen Musikabend.",
+    ],
+    [
+      "Die erste Bühne",
+      "Stelle ein Hafenklavier draußen auf und besuche den Turm.",
+      {},
+      "Die ersten Takte locken die ganze Insel an den Strand.",
+      (s) => s.placed.some((p) => !p.inside && p.id === "piano"),
+    ],
+    [
+      "Heimathafen",
+      "Erreiche 10 Herzen bei vier Nachbarn und sammle 12 Archivspenden.",
+      {},
+      "Zwölf Lichter spiegeln sich im Wasser. Nun bist du selbst Teil der Seekarte.",
+      (s) =>
+        s.friends.filter((v) => v >= 10).length >= 4 &&
+        s.collection.length >= 12,
+    ],
+  );
   function fresh(name) {
     return {
       version: 1,
+      errand: "",
+      trips: {},
+      skin: "#efb888",
+      hat: "none",
+      hairStyle: "classic",
       name:
         String(name || "")
           .trim()
@@ -234,6 +406,26 @@ globalThis.Bay = (() => {
   function load(raw) {
     try {
       const s = JSON.parse(raw);
+      if (!object(s)) return null;
+      const defaults = fresh(s.name);
+      for (const field of ["friends", "lastGift", "met", "lastTalk"]) {
+        if (Array.isArray(s[field]) && s[field].length === 6)
+          s[field].push(...defaults[field].slice(6));
+      }
+      for (const k of ["skin", "hat", "hairStyle", "errand", "trips"])
+        if (!(k in s)) s[k] = defaults[k];
+      if (
+        !text(s.errand) ||
+        !text(s.skin) ||
+        !/^#[0-9a-f]{6}$/i.test(s.skin) ||
+        !["none", "cap", "straw"].includes(s.hat) ||
+        !["classic", "bun", "curls"].includes(s.hairStyle) ||
+        !object(s.trips) ||
+        !Object.entries(s.trips).every(
+          ([k, v]) => /^[012]:[0-5]$/.test(k) && text(v),
+        )
+      )
+        return null;
       if (
         !object(s) ||
         s.version !== 1 ||
@@ -266,10 +458,16 @@ globalThis.Bay = (() => {
             known(p.id) &&
             items[p.id].kind === "furniture" &&
             typeof p.inside === "boolean" &&
-            Number.isFinite(p.rotation),
+            Number.isFinite(p.rotation) &&
+            (p.dye === undefined || (whole(p.dye) && p.dye <= 3)),
         ) ||
         !Array.isArray(s.garden) ||
-        !s.garden.every((p) => point(p) && whole(p.at)) ||
+        !s.garden.every(
+          (p) =>
+            point(p) &&
+            whole(p.at) &&
+            (!("crop" in p) || Object.values(crops).includes(p.crop)),
+        ) ||
         !object(s.harvested) ||
         !Object.entries(s.harvested).every(
           ([k, v]) => /^\d+$/.test(k) && whole(v),
@@ -325,13 +523,51 @@ globalThis.Bay = (() => {
       s.friends[i] = Math.min(100, s.friends[i] + 2);
       s.lastTalk[i] = day;
     }
-    const greeting = first ? npc.hello : s.friends[i] >= 10 ? npc.secret : "";
+    const hour = new Date().getHours();
+    const routine =
+      hour < 10
+        ? "Guten Morgen! Ich suche die ersten Spuren im Sand."
+        : hour < 17
+          ? "Gleich treffe ich die anderen am Platz."
+          : "Von hier aus sieht man die Lichter am Hafen.";
+    const greeting = first
+      ? npc.hello
+      : s.friends[i] >= 10
+        ? npc.secret
+        : routine;
     const request =
       s.lastGift[i] !== day ? npc.wish : "Schau morgen wieder vorbei!";
     return [greeting, request].filter(Boolean).join(" ");
   }
   function act(s, action, key) {
     const day = dayKey();
+    if (action === "errand") {
+      const event = BayCalendar.info();
+      if (s.errand === day) return "Heute schon erledigt.";
+      if (!pay(s, { [event.request]: 1 }))
+        return "Es fehlt: " + items[event.request].name;
+      s.errand = day;
+      s.coins += event.reward;
+      return "Danke für deine Hilfe! +" + event.reward + " ◉";
+    }
+    if (action === "explore") {
+      if (
+        !/^[012]:[0-5]$/.test(key) ||
+        s.stage < 6 + Number(key[0]) ||
+        s.trips[key] === day
+      )
+        return "Kein neuer Fund.";
+      const id = ["sea", "fossil", "forest"][key[0]] + key[2];
+      give(s, id);
+      s.trips[key] = day;
+      return items[id].name + " entdeckt!";
+    }
+    if (action === "cook") {
+      if (!Object.hasOwn(dishes, key)) return "Unbekanntes Gericht.";
+      if (!pay(s, dishes[key][2])) return "Dir fehlen noch Zutaten.";
+      give(s, key);
+      return dishes[key][0] + " ist fertig!";
+    }
     if (action === "daily") {
       if (s.daily === day) return "";
       s.daily = day;
@@ -403,5 +639,20 @@ globalThis.Bay = (() => {
         return "Unbekannte Aktion.";
     }
   }
-  return { items, recipes, names, npcs, upgrades, fresh, load, act, goal };
+  return {
+    routes,
+    dayKey,
+    crops,
+    dishes,
+    quests,
+    items,
+    recipes,
+    names,
+    npcs,
+    upgrades,
+    fresh,
+    load,
+    act,
+    goal,
+  };
 })();

@@ -3,6 +3,7 @@
 (() => {
   const T = THREE;
   const ball = new T.SphereGeometry(1, 12, 9);
+  const accent = new T.SphereGeometry(1, 8, 6);
   const smooth = new T.SphereGeometry(1, 22, 16);
   const ear = new T.ConeGeometry(1, 2, 8);
   const coat = new T.CylinderGeometry(0.7, 1, 2, 18);
@@ -20,6 +21,12 @@
     ["#79c875", "#3b8fbe", "#ffda73"],
     ["#324762", "#cf4a55", "#ffcf58"],
     ["#fff0d6", "#378da1", "#ed8865"],
+    ["#cc8657", "#376d55", "#ffd77a"], // Reh
+    ["#95a4bc", "#e56074", "#ffe29d"], // Koala
+    ["#a9a09b", "#325877", "#ed9660"], // Waschbär
+    ["#fff2a1", "#4472b2", "#fc8164"], // Ente
+    ["#b080a3", "#589d93", "#ffe0a6"], // Maus
+    ["#815a55", "#9468ae", "#ffcb86"], // Schaf
   ];
 
   function group(parent, x = 0, y = 0, z = 0) {
@@ -50,6 +57,8 @@
       shape = ball,
     ) {
       const color = new T.Color(tint);
+      if (shape === ball && Math.max(width, height, depth) < 0.1)
+        shape = accent;
       const offset = positions.length / 3;
       matrix.makeRotationFromEuler(new T.Euler(pitch, 0, roll));
       matrix.scale(new T.Vector3(width, height, depth));
@@ -82,10 +91,15 @@
     parent.add(mesh);
   }
 
-  window.actor = function actor(index, color = "#eca538", hair = "#593633") {
+  window.actor = function actor(
+    index,
+    color = "#eca538",
+    hair = "#593633",
+    outfit = {},
+  ) {
     const player = index === -1;
     const [fur, cloth, trim] = player
-      ? ["#ffc49c", color, "#297a71"]
+      ? [outfit.skin || "#ffc49c", color, "#297a71"]
       : looks[index];
     const fox = index === 0,
       bunny = index === 1,
@@ -93,6 +107,14 @@
     const frog = index === 3,
       penguin = index === 4,
       cat = index === 5;
+    const deer = index === 6,
+      koala = index === 7,
+      raccoon = index === 8,
+      duck = index === 9,
+      mouse = index === 10,
+      sheep = index === 11;
+    const bird = penguin || duck;
+    const mask = "#484053";
     const root = new T.Group();
     const body = group(root, 0, 0.45);
     const head = group(body, 0, 0.89, 0.018);
@@ -100,7 +122,15 @@
     const legs = [],
       arms = [];
     const soles = "#503837";
-    const boot = player ? "#ad5a37" : penguin ? "#eda03b" : fur;
+    const boot = player
+      ? "#ad5a37"
+      : bird
+        ? "#eda03b"
+        : deer
+          ? "#6c463a"
+          : raccoon
+            ? mask
+            : fur;
     const cream = otter ? "#f5cb92" : ivory;
 
     sculpt(body, (p) => {
@@ -121,6 +151,16 @@
       } else {
         for (const s of [-1, 1])
           p(trim, s * 0.167, 0.118, 0.177, 0.064, 0.052, 0.029, 0.15 * s);
+        if (duck || mouse || bunny) {
+          for (const s of [-1, 1])
+            p(trim, s * 0.061, 0.336, 0.211, 0.068, 0.048, 0.03, s * 0.24);
+          p(ink, 0, 0.336, 0.232, 0.032, 0.032, 0.024);
+        }
+        if (deer || raccoon || fox) {
+          p("#744336", 0.04, 0.219, 0.216, 0.038, 0.281, 0.028, -0.83);
+          p("#93553e", 0.266, 0.084, 0.111, 0.12, 0.115, 0.1);
+          p("#fab958", 0.286, 0.096, 0.206, 0.028, 0.028, 0.018);
+        }
       }
     });
 
@@ -131,7 +171,7 @@
       sculpt(arm, (p) => {
         p(cloth, 0, -0.1, 0, 0.108, 0.178, 0.112);
         p(trim, 0, -0.213, 0.006, 0.097, 0.04, 0.099);
-        p(fur, 0, -0.28, 0.023, 0.089, 0.107, 0.092);
+        p(raccoon ? mask : fur, 0, -0.28, 0.023, 0.089, 0.107, 0.092);
       });
       const leg = group(root, 0.145 * side, 0.442);
       legs.push(leg);
@@ -151,7 +191,15 @@
       for (const s of [-1, 1]) {
         if (player) {
           p(fur, 0.48 * s, -0.05, 0.01, 0.092, 0.124, 0.066);
-          p("#ec987b", 0.508 * s, -0.049, 0.059, 0.046, 0.065, 0.018);
+          p(
+            new T.Color(fur).lerp(new T.Color(rose), 0.42),
+            0.508 * s,
+            -0.049,
+            0.059,
+            0.046,
+            0.065,
+            0.018,
+          );
           p(hair, 0.421 * s, 0.095, 0.08, 0.104, 0.218, 0.207, -0.22 * s);
           p(hair, 0.211 * s, 0.157, 0.386, 0.077, 0.018, 0.021, -0.075 * s);
         } else if (fox || cat) {
@@ -225,8 +273,70 @@
           p(ivory, 0.243 * s, 0.325, 0.226, 0.149, 0.15, 0.096);
         } else if (penguin) {
           p(cream, 0.143 * s, -0.035, 0.289, 0.237, 0.289, 0.153, -0.22 * s);
+        } else if (deer) {
+          p(fur, s * 0.445, 0.26, 0, 0.102, 0.226, 0.076, -s * 1.02);
+          p(cream, s * 0.454, 0.264, 0.048, 0.065, 0.163, 0.044, -s * 1.02);
+          p(
+            "#774738",
+            s * 0.226,
+            0.488,
+            -0.068,
+            0.044,
+            0.224,
+            0.046,
+            -s * 0.31,
+          );
+          p("#774738", s * 0.314, 0.523, -0.068, 0.04, 0.124, 0.039, -s * 1.07);
+          for (let i = 0; i < 3; i++)
+            p(
+              cream,
+              s * (0.079 + i * 0.069),
+              0.289 - i * 0.03,
+              0.338 - i * 0.004,
+              0.025,
+              0.03,
+              0.021,
+            );
+        } else if (koala || mouse) {
+          const cx = s * (mouse ? 0.38 : 0.465);
+          const cy = mouse ? 0.333 : 0.166;
+          p(fur, cx, cy, -0.054, 0.23, 0.227, 0.129);
+          p(koala ? ivory : "#f2abbc", cx, cy, 0.03, 0.172, 0.167, 0.067);
+          if (koala)
+            for (let i = -1; i <= 1; i++)
+              p(
+                fur,
+                cx + s * (0.185 - i * i * 0.029),
+                cy + i * 0.093,
+                0,
+                0.075,
+                0.079,
+                0.069,
+              );
+          else
+            for (const i of [-1, 1])
+              p(
+                ink,
+                s * 0.322,
+                -0.137 + i * 0.027,
+                0.386,
+                0.114,
+                0.008,
+                0.008,
+                i * s * 0.154,
+              );
+        } else if (raccoon) {
+          p(mask, s * 0.333, 0.343, -0.057, 0.149, 0.177, 0.106, -s * 0.474);
+          p("#e5baac", s * 0.341, 0.363, 0.01, 0.094, 0.097, 0.052);
+          p(mask, s * 0.213, 0.013, 0.342, 0.207, 0.127, 0.108, -s * 0.247);
+          p(ivory, s * 0.188, 0.167, 0.367, 0.092, 0.023, 0.023, -s * 0.204);
+        } else if (sheep) {
+          p(fur, s * 0.485, 0.059, -0.024, 0.177, 0.078, 0.08, -s * 0.316);
+          p("#da8d52", s * 0.432, 0.22, 0.099, 0.163, 0.18, 0.113);
+          p("#95502d", s * 0.445, 0.218, 0.176, 0.087, 0.107, 0.053);
+          p("#ffbf7f", s * 0.452, 0.187, 0.218, 0.058, 0.053, 0.044);
         }
-        const blushZ = penguin ? 0.417 : fox ? 0.384 : 0.35;
+        const blushZ = penguin || raccoon ? 0.417 : fox ? 0.384 : 0.35;
         p(rose, 0.283 * s, -0.088, blushZ, 0.068, 0.038, 0.033, s * 0.16);
         if (player) {
           for (let i = 0; i < 2; i++)
@@ -257,12 +367,51 @@
             -0.51,
           );
         }
-        p(hair, -0.06, 0.491, -0.058, 0.079, 0.123, 0.061, -0.64);
-        p(hair, 0.063, 0.481, -0.03, 0.054, 0.114, 0.067, -0.99);
-        p("#ec8e75", 0, -0.057, 0.451, 0.037, 0.025, 0.031);
-      } else if (penguin) {
-        p("#ffae3c", 0, -0.079, 0.444, 0.113, 0.066, 0.091);
-        p("#f39030", 0, -0.117, 0.444, 0.083, 0.032, 0.072);
+        if (outfit.hairStyle === "bun") {
+          p(color, 0, 0.272, -0.427, 0.146, 0.116, 0.12);
+          p(hair, 0, 0.3, -0.558, 0.215, 0.18, 0.185);
+        } else if (outfit.hairStyle === "curls") {
+          for (let i = 0; i < 15; i++) {
+            const a = (2 * Math.PI * i) / 15;
+            p(
+              hair,
+              0.424 * Math.sin(a),
+              0.269 + 0.042 * Math.cos(a),
+              0.323 * Math.cos(a) - 0.054,
+              0.141,
+              0.143,
+              0.146,
+            );
+          }
+        } else if (!outfit.hat || outfit.hat === "none") {
+          p(hair, -0.06, 0.491, -0.058, 0.079, 0.123, 0.061, -0.64);
+          p(hair, 0.063, 0.481, -0.03, 0.054, 0.114, 0.067, -0.99);
+        }
+        if (outfit.hat === "cap") {
+          p(color, 0, 0.351, -0.044, 0.489, 0.236, 0.445);
+          p(trim, 0, 0.333, 0.357, 0.361, 0.043, 0.237);
+          p(ivory, 0, 0.589, -0.044, 0.045, 0.026, 0.045);
+        } else if (outfit.hat === "straw") {
+          p("#f9cf76", 0, 0.353, -0.046, 0.674, 0.049, 0.649);
+          p("#eeb859", 0, 0.475, -0.046, 0.464, 0.128, 0.441, 0, 0, coat);
+          p(color, 0, 0.41, -0.046, 0.467, 0.045, 0.445, 0, 0, coat);
+        }
+        p(
+          new T.Color(fur).lerp(new T.Color(rose), 0.52),
+          0,
+          -0.057,
+          0.451,
+          0.037,
+          0.025,
+          0.031,
+        );
+      } else if (bird) {
+        p("#ffae3c", 0, -0.079, 0.444, duck ? 0.179 : 0.113, 0.066, 0.091);
+        p("#f39030", 0, -0.117, 0.444, duck ? 0.144 : 0.083, 0.032, 0.072);
+        if (duck) {
+          p(cloth, -0.046, 0.428, -0.023, 0.31, 0.128, 0.281, 0.187);
+          p(trim, -0.085, 0.552, -0.023, 0.059, 0.037, 0.058);
+        }
       } else if (frog) {
         p("#c4dd84", 0, -0.177, 0.315, 0.345, 0.157, 0.114);
         for (const s of [-1, 1])
@@ -271,16 +420,31 @@
         for (const s of [-1, 1])
           p(cream, 0.079 * s, -0.096, 0.406, 0.139, 0.102, 0.084);
         p(
-          bunny || cat ? "#ba5d64" : ink,
+          bunny || cat || mouse ? "#ba5d64" : ink,
           0,
           -0.054,
           0.491,
-          0.054,
-          0.036,
-          0.032,
+          koala ? 0.083 : 0.054,
+          koala ? 0.103 : 0.036,
+          koala ? 0.063 : 0.032,
         );
       }
-      if (!penguin) {
+      if (sheep) {
+        for (let i = 0; i < 10; i++) {
+          const a = (2 * Math.PI * i) / 10;
+          p(
+            cream,
+            0.288 * Math.sin(a),
+            0.365,
+            0.231 * Math.cos(a),
+            0.15,
+            0.157,
+            0.143,
+          );
+        }
+        p(cream, 0, 0.448, 0, 0.23, 0.148, 0.218);
+      }
+      if (!bird) {
         const half = frog ? 0.15 : 0.067;
         for (let i = -4; i <= 4; i++) {
           const x = (half * i) / 4;
@@ -301,7 +465,8 @@
     sculpt(eyes, (p) => {
       for (const s of [-1, 1]) {
         const x = (frog ? 0.243 : 0.183) * s;
-        const z = frog ? 0.32 : penguin ? 0.444 : 0.42;
+        const z = frog ? 0.32 : raccoon ? 0.463 : penguin ? 0.444 : 0.42;
+        if (raccoon) p(cream, x, 0, z - 0.018, 0.067, 0.092, 0.026);
         p(ink, x, 0, z, 0.054, 0.08, 0.033);
         p("#fffdfa", x - 0.012, 0.031, z + 0.029, 0.018, 0.021, 0.009);
         p("#be8b6a", x + 0.008, -0.042, z + 0.024, 0.015, 0.01, 0.008);
@@ -333,13 +498,33 @@
           0,
           0.687,
         );
-      } else if (bunny) p(ivory, 0, 0.015, -0.14, 0.128, 0.113, 0.139);
+      } else if (raccoon) {
+        for (let i = 0; i < 5; i++)
+          p(
+            i % 2 ? fur : mask,
+            0,
+            0.037 * i,
+            -0.11 - i * 0.109,
+            0.135,
+            0.131,
+            0.123,
+            0,
+            0.327,
+          );
+      } else if (bunny || deer || sheep)
+        p(ivory, 0, 0.015, -0.14, 0.128, 0.113, 0.139);
     });
 
     const phase = (index + 2) * 1.793;
-    root.userData.animate = (t, moving) => {
+    // Only the baked geometries belong to this actor. All actors share fabric.
+    root.userData.dispose = () =>
+      root.traverse((part) => {
+        if (part.isMesh && part.material === fabric) part.geometry.dispose();
+      });
+    root.userData.animate = (t, moving, greeting = false) => {
       const wave = Math.sin(t * 2.4 + phase);
-      const step = moving ? Math.sin(t * 11) : 0;
+      const step = moving ? Math.sin(t * 11 + phase) : 0;
+      const salute = greeting && !moving;
       const blink = (t + phase) % 4.52;
       eyes.scale.y =
         blink < 0.158 ? Math.max(0.075, Math.abs(blink / 0.079 - 1)) : 1;
@@ -347,11 +532,18 @@
       body.rotation.z = moving ? step * 0.055 : wave * 0.015;
       head.rotation.x =
         -0.184 + (moving ? Math.abs(step) * 0.044 : 0.036 * wave);
-      head.rotation.y = moving ? 0 : 0.083 * Math.sin(t * 0.93 + phase);
+      head.rotation.y = moving ? 0 : 0.114 * Math.sin(t * 0.93 + phase);
+      head.rotation.z = salute ? 0.112 : moving ? -step * 0.04 : 0.045 * wave;
+      if (salute) head.rotation.x += 0.076 * Math.sin(t * 4.7);
       tail.rotation.y = wave * 0.53;
+      tail.rotation.x = moving ? 0.097 * Math.abs(step) : -wave * 0.049;
       for (let i = 0; i < 2; i++) {
         const swing = i === 0 ? step : -step;
-        arms[i].rotation.x = swing * 0.64 - 0.095;
+        const raised = salute && i === 1;
+        arms[i].rotation.z = raised
+          ? 2.19 + 0.294 * Math.sin(t * 8.5)
+          : (i ? 1 : -1) * (0.24 + 0.034 * wave);
+        arms[i].rotation.x = raised ? -0.364 : swing * 0.64 - 0.095;
         legs[i].rotation.x = -swing * 0.56;
         legs[i].position.y = 0.442 + Math.max(0, swing) * 0.045;
       }

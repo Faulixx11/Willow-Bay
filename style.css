@@ -310,3 +310,18 @@ svg text {
 [hidden] {
   display: none !important;
 }
+.postcard {
+  padding: 18px;
+  border-radius: 20px;
+  background: linear-gradient(120deg, #d9f3dc, #b4e6ec);
+  color: #205955;
+}
+.postcard h3 {
+  margin: 8px 0;
+  font-size: 1.35rem;
+}
+dialog select {
+  max-width: 60%;
+  padding: 8px;
+  border-radius: 12px;
+}

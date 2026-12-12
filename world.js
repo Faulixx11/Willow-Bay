@@ -7,6 +7,21 @@ window.makeWorld = function makeWorld(scene) {
   const rand = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const pick = (list) => list[Math.floor(rand() * list.length)];
+  // Calendar changes the colours only. Never consume a different number
+  // of random values per season: old gardens must keep their clearings.
+  const season = Math.floor(((new Date().getMonth() + 1) % 12) / 3);
+  const ground = [
+    [0xd6eae8, 0x9ccac6, 0xc6e8df],
+    [0xadcf70, 0x83bc61, 0xcfda83],
+    [0x93c461, 0x6ab664, 0xd5d778],
+    [0xd8bc6d, 0xb19d52, 0xe9ca81],
+  ][season];
+  const leaves = [
+    [0x398278, 0x70aea1, 0xd6eeeb],
+    [0x689e58, 0x91c351, 0xbadb63],
+    [0x207669, 0x43a778, 0x81c25b],
+    [0xb65343, 0xe5873c, 0xffc652],
+  ][season];
   function group(parent, x = 0, y = 0, z = 0) {
     const g = new T.Group();
     g.position.set(x, y, z);
@@ -29,7 +44,7 @@ window.makeWorld = function makeWorld(scene) {
     tube: new T.CylinderGeometry(1, 1, 1, 12),
     cone: new T.ConeGeometry(1, 1, 12),
     pot: new T.CylinderGeometry(1, 0.73, 1, 12),
-    roof: new T.CylinderGeometry(0.56, 1, 1, 4, PI / 4),
+    roof: new T.CylinderGeometry(0.56, 1, 1, 4, 1, false, PI / 4),
     spire: new T.CylinderGeometry(0.78, 1, 1, 20),
     ring: new T.TorusGeometry(1, 0.095, 6, 24),
     disc: new T.CircleGeometry(1, 20),
@@ -151,13 +166,39 @@ window.makeWorld = function makeWorld(scene) {
     outside.add(mesh);
     return mesh;
   }
-  band(0, 20.2, 0, 0, 0x9acb6b, 0x83bc61);
-  band(20.2, 20.8, 0, -0.02, 0x83bc61, 0xcfda83);
+  band(0, 20.2, 0, 0, ground[0], ground[1]);
+  band(20.2, 20.8, 0, -0.02, ground[1], ground[2]);
   band(20.8, 24.9, -0.02, -0.03, 0xf6da94, 0xffe6ad);
   band(24.9, 25.8, -0.03, -0.17, 0xe9c389, 0xe4be80);
   const foam = band(25.3, 26.2, -0.09, -0.12, 0xfffbe0, 0xaaf2e4);
-  band(25.8, 31, -0.13, -0.18, 0x8be4d2, 0x4dc5c7);
-  band(31, 47, -0.18, -0.21, 0x4dc5c7, 0x309db9);
+  const lagoon = band(25.8, 31, -0.13, -0.18, 0x8be4d2, 0x4dc5c7);
+  const sea = band(31, 47, -0.18, -0.21, 0x4dc5c7, 0x309db9);
+  // Tide lines follow the nested shoreline contours, not the camera.
+  for (const patch of [lagoon, sea]) {
+    patch.material.onBeforeCompile = (shader) => {
+      shader.uniforms.uBayTime = clock;
+      shader.vertexShader =
+        "varying vec2 vSea;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nvSea = position.xz;",
+        );
+      shader.fragmentShader =
+        "varying vec2 vSea; uniform float uBayTime;\n" +
+        shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `
+          #include <color_fragment>
+          float tide = length(vSea) * 4.1 + uBayTime * 1.4;
+          float curl = sin(vSea.x * 2.2 + uBayTime) + sin(vSea.y * 1.7);
+          float crest = smoothstep(.83, .99, sin(tide + curl * .62));
+          float fade = 1. - smoothstep(26., 39., length(vSea));
+          diffuseColor.rgb += vec3(.24,.26,.23) * crest * fade * (.55 + .22 * curl);
+        `,
+        );
+    };
+    patch.material.customProgramCacheKey = () => "bay-shallows";
+  }
   band(47, 150, -0.21, -0.3, 0x309db9, 0x416e97);
   const ripples = group(outside);
   for (let i = 0; i < 430; i++) {
@@ -194,7 +235,9 @@ window.makeWorld = function makeWorld(scene) {
         part(
           t,
           "cone",
-          [0x2d7963, 0x41996a, 0x63ac6e][k],
+          (season === 0
+            ? [0x306c68, 0x519983, 0xc6e4de]
+            : [0x2d7963, 0x41996a, 0x63ac6e])[k],
           0,
           1.95 + k * 0.83,
           0,
@@ -205,7 +248,7 @@ window.makeWorld = function makeWorld(scene) {
         );
       }
     } else {
-      const palette =
+      let palette =
         kind === "bloom"
           ? [0xe67786, 0xff9f9e, 0xffc7ad]
           : pick([
@@ -213,6 +256,7 @@ window.makeWorld = function makeWorld(scene) {
               [0x358a67, 0x4fad70, 0x94cc60],
               [0x70a34d, 0x94bd47, 0xb9d852],
             ]);
+      if (season === 0 || (season === 3 && kind !== "fruit")) palette = leaves;
       for (let k = 0; k < 5; k++) {
         const a = (k * TAU) / 5;
         orb(
@@ -239,6 +283,37 @@ window.makeWorld = function makeWorld(scene) {
           );
       }
       orb(t, palette[2], 0, 3.06, 0, 1.19, 1.02, 1.2, "leaf");
+      if (kind === "oak") {
+        // Arched boughs and slender curtains of leaves on mature willows.
+        for (let j = 0; j < 17; j++) {
+          const a = (j * TAU) / 17,
+            x = Math.sin(a),
+            z = Math.cos(a);
+          const h = 0.75 + 0.29 * Math.sin(8 * a);
+          orb(
+            t,
+            leaves[1 + (j % 2)],
+            x * 1.29,
+            2.87,
+            z * 1.29,
+            0.45,
+            0.57,
+            0.47,
+            "leaf",
+          );
+          orb(
+            t,
+            leaves[j % 3],
+            x * 1.58,
+            2.94 - h,
+            z * 1.58,
+            0.22,
+            h,
+            0.22,
+            "leaf",
+          );
+        }
+      }
     }
   }
   for (let i = 0; i < 16; i++) {
@@ -286,6 +361,41 @@ window.makeWorld = function makeWorld(scene) {
   path(1, -8, 13, -11, 1.65);
   tube(village, 0xb78a60, 0, 0.009, 0, 3.84, 0.026);
   tube(village, 0xf4d098, 0, 0.022, 0, 3.61, 0.016);
+  // Two-colour compass mosaic made from flat triangles in a single draw.
+  const rose = new T.BufferGeometry(),
+    tile = [],
+    pigments = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i * PI) / 4,
+      reach = i % 2 ? 1.42 : 2.12;
+    for (const side of [-1, 1]) {
+      const b = a + (side * PI) / 8;
+      tile.push(
+        0,
+        0.035,
+        0,
+        Math.sin(b) * 0.58,
+        0.035,
+        -Math.cos(b) * 0.58,
+        Math.sin(a) * reach,
+        0.035,
+        -Math.cos(a) * reach,
+      );
+      const color = new T.Color(side > 0 ? cream : i === 0 ? red : 0x559895);
+      for (let j = 0; j < 3; j++) pigments.push(...color.toArray());
+    }
+  }
+  rose.setAttribute("position", new T.Float32BufferAttribute(tile, 3));
+  rose.setAttribute("color", new T.Float32BufferAttribute(pigments, 3));
+  rose.computeVertexNormals();
+  const mosaic = new T.Mesh(
+    rose,
+    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide }),
+  );
+  mosaic.receiveShadow = true;
+  outside.add(mosaic);
+  tube(village, timber, 0, 0.037, 0, 0.29, 0.006);
+  tube(village, gold, 0, 0.042, 0, 0.225, 0.005);
   for (let i = 0; i < 36; i++) {
     const a = (i / 36) * TAU;
     box(
@@ -430,6 +540,19 @@ window.makeWorld = function makeWorld(scene) {
   box(tower, ink, 0, 0.91, 1.45, 0.92, 1.8, 0.25);
   const beaconLight = group(outside, 13, 7, -13.1);
   tube(beaconLight, 0xffec94, 0, 0, 0, 0.806, 1.19, "glow");
+  const sweep = new T.Mesh(
+    new T.CylinderGeometry(0.42, 2.45, 16, 24, 1, true),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      color: 0xffeaaa,
+      blending: T.AdditiveBlending,
+      opacity: 0.12,
+    }),
+  );
+  sweep.rotation.x = -PI / 2;
+  sweep.position.z = 8;
+  beaconLight.add(sweep);
   beaconLight.visible = false;
   const pier = group(village, 0, 0, 22.75);
   for (let i = 0; i < 17; i++) {
@@ -522,7 +645,7 @@ window.makeWorld = function makeWorld(scene) {
     const x = Math.sin(a) * r,
       z = Math.cos(a) * r;
     if (isPath(x, z)) continue;
-    const color = pick([0x6bb15c, 0xa6cf5a, 0xaad46e]);
+    const color = pick([leaves[1], ground[1], leaves[2]]);
     for (let n = -1; n <= 1; n++) {
       const h = 0.07 + rand() * 0.12;
       part(
@@ -611,7 +734,7 @@ window.makeWorld = function makeWorld(scene) {
     ).rotation.z = 0.19;
   box(bench, teal, 0.51, 1.18, 0.1, 0.61, 0.31, 0.49);
   block(-5, 4.2, 0.65);
-  spot("workbench", -5, 5);
+  spot("workbench", -5, 5.35);
   for (let i = 0; i < 19; i++) {
     const a = (i - 9) * 0.37;
     const y = 3.08 - 0.49 * Math.cos(a * 0.473);
@@ -640,6 +763,90 @@ window.makeWorld = function makeWorld(scene) {
       box(g, red, 0, 0.056, 0, 1.96, 0.015, 1.14);
       for (let x = -1; x <= 1; x++)
         box(g, gold, x * 0.58, 0.067, 0, 0.33, 0.013, 0.33).rotation.y = PI / 4;
+    } else if (type === "piano") {
+      box(g, ink, 0, 0.72, -0.21, 1.98, 1.44, 0.52);
+      box(g, timber, 0, 1.45, -0.21, 2.11, 0.12, 0.65);
+      box(g, teal, 0, 1.12, 0.06, 1.76, 0.46, 0.05);
+      box(g, gold, 0, 1.08, 0.1, 0.32, 0.058, 0.045);
+      box(g, ink, 0, 0.73, 0.21, 2, 0.15, 0.54);
+      for (const x of [-0.9, 0.9]) box(g, ink, x, 0.4, 0.32, 0.11, 0.8, 0.15);
+      for (let i = 0; i < 14; i++) {
+        const x = (i - 6.5) * 0.13;
+        box(g, cream, x, 0.83, 0.26, 0.12, 0.07, 0.45);
+        if (![2, 6].includes(i % 7))
+          box(g, 0x253442, x + 0.065, 0.9, 0.18, 0.07, 0.07, 0.25);
+      }
+      for (const x of [-0.12, 0.12])
+        box(g, gold, x, 0.085, 0.12, 0.09, 0.05, 0.22);
+    } else if (type === "parasol") {
+      tube(g, ink, 0, 0.08, 0, 0.4, 0.16);
+      tube(g, plank, 0, 1.33, 0, 0.06, 2.65);
+      part(g, "cone", teal, 0, 2.47, 0, 1.35, 0.72, 1.35);
+      part(g, "cone", cream, 0, 2.69, 0, 0.65, 0.38, 0.65);
+      orb(g, gold, 0, 2.88, 0, 0.1, 0.13, 0.1);
+      for (let k = 0; k < 12; k++) {
+        const a = ((k + 0.5) * TAU) / 12;
+        orb(
+          g,
+          k % 2 ? cream : teal,
+          Math.sin(a) * 1.26,
+          2.12,
+          Math.cos(a) * 1.26,
+          0.345,
+          0.17,
+          0.1,
+        ).rotation.y = a;
+      }
+    } else if (type === "sofa") {
+      box(g, timber, 0, 0.28, 0, 2.3, 0.24, 1.07);
+      box(g, teal, 0, 0.75, -0.42, 2.38, 1.02, 0.37).rotation.x = -0.1;
+      for (const k of [-1, 1]) {
+        box(g, 0x65bcb1, k * 0.47, 0.52, 0.11, 0.92, 0.3, 0.9);
+        box(g, teal, k * 1.08, 0.61, 0, 0.3, 0.64, 1.21);
+        orb(
+          g,
+          k === 1 ? gold : cream,
+          k * 0.7,
+          0.91,
+          -0.05,
+          0.32,
+          0.32,
+          0.18,
+        ).rotation.z = k * 0.34;
+        for (const z of [-0.39, 0.39])
+          tube(g, timber, k * 0.91, 0.12, z, 0.086, 0.24);
+      }
+    } else if (type === "fountain") {
+      tube(g, 0x899eaa, 0, 0.19, 0, 1.06, 0.38);
+      tube(g, 0x5cd2d2, 0, 0.4, 0, 0.96, 0.06);
+      part(g, "ring", cream, 0, 0.41, 0, 1, 1, 1).rotation.x = PI / 2;
+      tube(g, cream, 0, 0.87, 0, 0.18, 0.88);
+      part(g, "pot", 0xe4ccaa, 0, 1.23, 0, 0.54, 0.32, 0.54);
+      tube(g, 0x5cd2d2, 0, 1.39, 0, 0.51, 0.04);
+      orb(g, gold, 0, 1.52, 0, 0.17, 0.18, 0.17);
+      for (let j = 0; j < 6; j++) {
+        const a = (TAU * j) / 6;
+        orb(
+          g,
+          0x8be4dd,
+          0.56 * Math.sin(a),
+          0.94,
+          0.56 * Math.cos(a),
+          0.067,
+          0.54,
+          0.067,
+        );
+        orb(
+          g,
+          0xdefbf8,
+          0.58 * Math.sin(a),
+          0.43,
+          0.58 * Math.cos(a),
+          0.14,
+          0.085,
+          0.14,
+        );
+      }
     } else if (type === "lamp") {
       tube(g, ink, 0, 0.076, 0, 0.32, 0.15);
       tube(g, plank, 0, 0.79, 0, 0.07, 1.5);
@@ -733,6 +940,49 @@ window.makeWorld = function makeWorld(scene) {
       tube(g, gold, 0, 0.29, 0, 0.28, 0.5);
       tube(g, cream, 0, 0.32, 0, 0.29, 0.18);
       tube(g, red, 0, 0.58, 0, 0.31, 0.12);
+    } else if (["tomato", "pumpkin", "corn", "potato"].includes(type)) {
+      orb(g, timber, 0, 0.06, 0, 0.47, 0.12, 0.41);
+      if (type === "pumpkin") {
+        for (let i = 0; i < 7; i++) {
+          const a = (TAU * i) / 7;
+          orb(
+            g,
+            0xff8826,
+            0.2 * Math.sin(a),
+            0.34,
+            0.2 * Math.cos(a),
+            0.21,
+            0.26,
+            0.21,
+          );
+        }
+        tube(g, 0x48854b, 0, 0.62, 0, 0.069, 0.17).rotation.z = 0.28;
+      } else if (type === "corn") {
+        tube(g, 0x4b8c43, 0, 0.55, 0, 0.05, 0.93);
+        for (const k of [-1, 1]) {
+          orb(g, gold, 0.12 * k, 0.69, 0, 0.12, 0.29, 0.12).rotation.z =
+            -k * 0.4;
+          orb(g, 0x6fad45, 0.21 * k, 0.5, 0, 0.12, 0.33, 0.13).rotation.z =
+            -k * 0.75;
+        }
+      } else {
+        const tomato = type === "tomato";
+        tube(g, 0x468f50, 0, 0.38, 0, 0.027, 0.6);
+        for (const k of [-1, 0, 1]) {
+          orb(
+            g,
+            tomato ? red : 0xdbac61,
+            k * 0.22,
+            tomato ? 0.38 + 0.15 * k : 0.21,
+            k === 0 ? 0.18 : 0,
+            0.17,
+            0.15,
+            0.15,
+          );
+          orb(g, 0x68ab48, k * 0.16, 0.61, 0, 0.09, 0.18, 0.085).rotation.z =
+            -k * 0.94;
+        }
+      }
     } else if (["carrot", "sprout", "seed"].includes(type)) {
       orb(g, timber, 0, 0.06, 0, 0.43, 0.11, 0.38);
       if (type === "carrot")
@@ -795,7 +1045,46 @@ window.makeWorld = function makeWorld(scene) {
   spot("exit", 0, 4);
   batch(cabin);
   batch(village);
-  function update(t, breeze) {
+  // Soft lamp halos share a tiny procedural texture and require no extra lights.
+  const pixels = new Uint8Array(32 * 32 * 4);
+  for (let i = 0; i < 1024; i++) {
+    const r = Math.hypot((i % 32) - 15.5, Math.floor(i / 32) - 15.5) / 16;
+    pixels.set(
+      [255, 212, 105, Math.round(255 * Math.max(0, 1 - r) ** 2)],
+      4 * i,
+    );
+  }
+  const halo = new T.DataTexture(pixels, 32, 32);
+  halo.magFilter = T.LinearFilter;
+  halo.needsUpdate = true;
+  const lanterns = group(outside);
+  const glow = new T.SpriteMaterial({
+    map: halo,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
+  for (const x of [-3.6, 3.6]) {
+    const sprite = new T.Sprite(glow);
+    sprite.scale.setScalar(2.6);
+    sprite.position.set(x, 2.95, 2.59);
+    lanterns.add(sprite);
+    const pool = new T.Mesh(
+      shapes.disc,
+      new T.MeshBasicMaterial({
+        map: halo,
+        transparent: true,
+        opacity: 0.43,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
+    );
+    pool.position.set(x, 0.055, 2.59);
+    pool.rotation.x = -PI / 2;
+    pool.scale.setScalar(2.3);
+    lanterns.add(pool);
+  }
+  function update(t, breeze, dark = false) {
     clock.value = t;
     wind.value = Number.isFinite(breeze)
       ? Math.min(2, Math.max(0.5, breeze))
@@ -808,6 +1097,10 @@ window.makeWorld = function makeWorld(scene) {
     );
     ferry.position.y = 0.069 * Math.sin(t * 1.57);
     ferry.rotation.z = 0.041 * Math.sin(t * 1.25);
+    beaconLight.rotation.y = t * 0.57;
+    sweep.material.opacity = dark ? 0.15 : 0.04;
+    lanterns.visible = dark;
+    glow.opacity = 0.85 + 0.08 * Math.sin(t * 2.7);
   }
   return {
     outside,

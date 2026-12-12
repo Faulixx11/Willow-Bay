@@ -5,6 +5,8 @@ const files = [
   "three-r160.min.js",
   "three-LICENSE.txt",
   "actors.js",
+  "calendar.js",
+  "voyages.js",
   "logic.js",
   "world.js",
   "main.js",

@@ -35,6 +35,23 @@ resize();
 const world = makeWorld(scene),
   panel = $("panel"),
   key = "willow-bay:v1";
+const voyages = makeVoyages(scene);
+let route = -1,
+  today = BayCalendar.info(),
+  stamp = B.dayKey();
+function travel(index) {
+  if (index < 0 || index >= B.routes.length || data.stage < 6 + index) return;
+  teleport(false, 0, 7);
+  route = index;
+  voyages.show(index);
+  world.outside.visible = false;
+  voyages.group.visible = true;
+  refresh();
+  notify(
+    B.routes[index] +
+      " · Sammle die Lichtpunkte. Rückfahrt am Steg oder im Journal.",
+  );
+}
 let data,
   inside = false,
   playing = false,
@@ -96,21 +113,26 @@ function tone(hz, d = 0.24, volume = 0.04) {
   o.start();
   o.stop(now + d);
 }
+const scores = [
+  [294, 440, 554, 659, 0, 494, 440, 370, 330, 494, 587, 740, 659, 554, 440, 0],
+  [392, 494, 587, 784, 740, 587, 494, 0, 440, 523, 659, 880, 784, 659, 523, 0],
+  [
+    330, 392, 494, 587, 494, 392, 370, 330, 294, 370, 440, 554, 494, 440, 370,
+    0,
+  ],
+  [220, 330, 392, 494, 440, 392, 330, 0, 247, 370, 440, 554, 494, 370, 330, 0],
+];
 let note = 0;
 setInterval(() => {
   if (playing && !document.hidden)
-    tone(
-      [
-        294, 440, 554, 659, 0, 494, 440, 370, 330, 494, 587, 740, 659, 554, 440,
-        0,
-      ][note++ % 16] || 220,
-      1.6,
-      0.012,
-    );
+    tone(scores[route + 1][note++ % 16] || 220, 1.6, 0.012);
 }, 850);
 function makePlayer() {
-  if (player) scene.remove(player);
-  player = actor(-1, data.color, data.hair);
+  if (player) {
+    player.userData.dispose?.();
+    scene.remove(player);
+  }
+  player = actor(-1, data.color, data.hair, data);
   scene.add(player);
 }
 makePlayer();
@@ -121,7 +143,24 @@ const people = [
   [9, 1],
   [-9, 6],
   [3, -7],
+  [-5, 8],
+  [6, 10],
+  [-12, 0],
+  [1, 17],
+  [10, -6],
+  [-8, -10],
 ].map(([x, z], i) => {
+  if (!clearAt({ x, z })) {
+    outer: for (let r = 1; r < 10; r++)
+      for (let a = 0; a < 6.28; a += 0.4) {
+        const point = { x: x + r * Math.cos(a), z: z + r * Math.sin(a) };
+        if (clearAt(point)) {
+          x = point.x;
+          z = point.z;
+          break outer;
+        }
+      }
+  }
   const model = actor(i);
   world.outside.add(model);
   model.position.set(x, 0, z);
@@ -193,7 +232,36 @@ for (const id of bugs) {
     addResource(id, rand() * 30 - 15, rand() * 26 - 13);
 }
 const props = new Map();
+const dyes = ["Natur", "Lagune", "Koralle", "Lavendel"],
+  paint = new Map();
+function recolor(mesh, dye = 0) {
+  mesh.traverse((obj) => {
+    if (!obj.isMesh || !obj.material.color) return;
+    const base = (obj.userData.base ??= obj.material);
+    if (!dye) {
+      obj.material = base;
+      return;
+    }
+    const key = base.uuid + ":" + dye;
+    if (!paint.has(key)) {
+      const material = base.clone();
+      const hsl = base.color.getHSL({});
+      material.color.setHSL([0, 0.48, 0.02, 0.74][dye], 0.54, hsl.l);
+      paint.set(key, material);
+    }
+    obj.material = paint.get(key);
+  });
+}
 function refresh() {
+  const day = B.dayKey();
+  if (stamp !== day) {
+    stamp = day;
+    today = BayCalendar.info();
+  }
+  if (route >= 0)
+    voyages.points.forEach(
+      (p, i) => (p.model.visible = data.trips[route + ":" + i] !== day),
+    );
   const all = new Set([...data.placed, ...data.garden]);
   for (let [p, mesh] of props)
     if (!all.has(p)) {
@@ -201,10 +269,12 @@ function refresh() {
       props.delete(p);
     }
   for (let p of all) {
-    const id = p.id || (Date.now() - p.at >= 120000 ? "carrot" : "sprout");
+    const id =
+      p.id || (Date.now() - p.at >= 120000 ? p.crop || "carrot" : "sprout");
     if (props.get(p)?.name === id) continue;
     props.get(p)?.removeFromParent();
     const mesh = p.id ? world.furniture(id) : world.resource(id);
+    if (p.id) recolor(mesh, p.dye);
     mesh.name = id;
     mesh.position.set(p.x, 0, p.z);
     mesh.rotation.y = p.rotation || 0;
@@ -216,7 +286,14 @@ function refresh() {
   if (world.beaconLight) world.beaconLight.visible = data.stage >= 6;
   $("coins").textContent = "◉  " + data.coins;
   const [title, goal] = B.goal(data).split(" · ");
-  $("goal").innerHTML = "<small>" + title + "</small>" + goal;
+  $("goal").innerHTML =
+    "<small>✦ Journal · " +
+    (route >= 0 ? B.routes[route] : title) +
+    "</small>" +
+    (route >= 0
+      ? voyages.points.filter((p) => p.model.visible).length +
+        " Fundorte übrig · Steg im Süden"
+      : goal);
 }
 function act(action, id) {
   let msg = B.act(data, action, id);
@@ -273,17 +350,110 @@ function menu(kind, msg = "") {
             ? btn("sell", "+" + B.items[id].price + " ◉", id)
             : B.items[id].kind === "furniture"
               ? btn("place", "Stellen", id)
-              : id === "seed"
+              : B.items[id].kind === "seed"
                 ? btn("plant", "Säen", id)
                 : "",
           kind === "bag" ? "Wert " + B.items[id].price + " ◉" : "",
         ),
       )
       .join("") || "<p>Die Tasche ist leer.</p>";
+  if (kind === "journal" || (kind === "map" && route >= 0)) {
+    const remaining = B.routes
+      .map((label, i) =>
+        row(
+          label,
+          data.stage >= 6 + i
+            ? btn("travel", "Ablegen", i)
+            : "🔒 Kapitel " + (6 + i),
+          data.stage >= 6 + i
+            ? Array.from(
+                { length: 6 },
+                (_, j) => data.trips[i + ":" + j] === B.dayKey(),
+              ).filter(Boolean).length + " / 6 heute"
+            : "Am Leuchtturm freischalten",
+        ),
+      )
+      .join("");
+    show(
+      "Inseljournal",
+      '<section class="postcard"><strong>' +
+        today.season +
+        " · " +
+        today.weather +
+        "</strong><h3>" +
+        today.event +
+        "</h3>" +
+        today.forecast +
+        "</section>" +
+        row(
+          name(today.request) + " liefern",
+          data.errand === B.dayKey()
+            ? "✓ Erledigt"
+            : btn("errand", "+" + today.reward + " ◉"),
+          "Tagesauftrag",
+        ) +
+        "<h3>Abendfähre · " +
+        data.stage +
+        " / " +
+        B.quests.length +
+        "</h3><p>" +
+        B.goal(data) +
+        "</p>" +
+        btn("kitchen", "Küche") +
+        btn("catalog", "Fundbuch") +
+        btn("neighbors", "Nachbarn") +
+        "<h3>Fahrplan</h3>" +
+        (route >= 0
+          ? btn("return", "Zurück nach Willow Bay", "", "primary")
+          : remaining),
+      msg,
+    );
+    return;
+  }
+  if (kind === "neighbors")
+    return show(
+      "Nachbarschaft",
+      B.npcs
+        .map((n, i) =>
+          row(
+            n.name,
+            "♡ " + data.friends[i],
+            data.lastGift[i] === B.dayKey()
+              ? "Heute beschenkt"
+              : data.met[i]
+                ? "Wünscht sich " + name(n.request)
+                : "Noch nicht vorgestellt",
+          ),
+        )
+        .join("") + btn("journal", "Zurück"),
+    );
+  if (kind === "kitchen")
+    return show(
+      "Inselküche",
+      "<p>Kaufe Saat am Markt. Pflanze draußen und ernte nach zwei Minuten.</p>" +
+        Object.entries(B.dishes)
+          .map(([id, [label, value, cost]]) =>
+            row(
+              label,
+              btn("cook", "Kochen", id),
+              Object.entries(cost)
+                .map(([k, n]) => name(k) + " " + (data.bag[k] || 0) + "/" + n)
+                .join(" · ") +
+                " · Wert " +
+                value +
+                " ◉",
+            ),
+          )
+          .join("") +
+        btn("journal", "Zurück"),
+      msg,
+    );
   if (kind === "bag")
     show(
       "Deine Tasche",
-      goods +
+      btn("journal", "Inseljournal") +
+        btn("kitchen", "Küche") +
+        goods +
         "<p>Am Markt kannst du deine Funde verkaufen. Säe draußen und ernte nach zwei Minuten.</p>" +
         btn("style", "Aussehen") +
         btn("catalog", "Fundbuch"),
@@ -319,7 +489,11 @@ function menu(kind, msg = "") {
     );
   if (kind === "archive" || kind === "catalog")
     show(
-      "Fundbuch · " + data.collection.length + " / 19",
+      "Fundbuch · " +
+        data.collection.length +
+        " / " +
+        entries.filter(([, v]) => !["seed", "furniture"].includes(v.kind))
+          .length,
       entries
         .filter(([, v]) => !["seed", "furniture"].includes(v.kind))
         .map(([id, v]) =>
@@ -353,7 +527,7 @@ function menu(kind, msg = "") {
       "<p>" +
         B.goal(data) +
         "</p>" +
-        (data.stage < 6
+        (data.stage < B.quests.length
           ? btn("quest", "Aufgabe abschließen", "", "primary")
           : "✦ Das Leuchtfeuer brennt."),
       msg,
@@ -415,14 +589,44 @@ function menu(kind, msg = "") {
         data.color +
         '"></label><label>Haare<input type="color" id="hair" value="' +
         data.hair +
-        '"></label><p>WASD oder Pfeiltasten zum Laufen, E zum Interagieren. Auf dem Handy nutzt du den Kreis links unten.</p>' +
+        '"></label><label>Hautton<input id="skin" type="color" value="' +
+        data.skin +
+        '"></label>' +
+        ["hairStyle", "hat"]
+          .map(
+            (key, i) =>
+              "<label>" +
+              (i ? "Hut" : "Frisur") +
+              '<select id="' +
+              key +
+              '">' +
+              Object.entries(
+                i
+                  ? { none: "Keiner", straw: "Strohhut", cap: "Kappe" }
+                  : { classic: "Klassisch", bun: "Dutt", curls: "Locken" },
+              )
+                .map(
+                  ([v, n]) =>
+                    '<option value="' +
+                    v +
+                    '" ' +
+                    (data[key] === v ? "selected" : "") +
+                    ">" +
+                    n +
+                    "</option>",
+                )
+                .join("") +
+              "</select></label>",
+          )
+          .join("") +
+        "<p>WASD oder Pfeiltasten zum Laufen, E zum Interagieren. Auf dem Handy nutzt du den Kreis links unten.</p>" +
         btn("begin", playing ? "Übernehmen" : "Einziehen", "", "primary"),
     );
   }
   if (kind === "settings") {
     show(
       "Inselmenü",
-      "<p>WASD / Pfeile · Laufen<br>Shift · Rennen　 E · Aktion<br>Q / R · Kamera drehen　 Mausrad · Zoom<br>I · Tasche　 M · Karte　 Esc · Zurück</p>" +
+      "<p>WASD / Pfeile · Laufen<br>Shift · Rennen　 E · Aktion<br>Q / R · Kamera drehen　 Mausrad · Zoom<br>J · Inseljournal　 I · Tasche　 M · Karte　 Esc · Zurück</p>" +
         btn("sound", music ? "Ton ausschalten" : "Ton einschalten") +
         btn("quality", quality === 1.5 ? "Grafik reduzieren" : "Hohe Grafik") +
         btn("rotate", "Kamera ↻") +
@@ -437,6 +641,8 @@ function menu(kind, msg = "") {
   }
 }
 function teleport(room, x, z) {
+  route = -1;
+  voyages.group.visible = false;
   inside = room;
   world.inside.visible = room;
   world.outside.visible = !room;
@@ -448,7 +654,8 @@ function teleport(room, x, z) {
   close();
 }
 function place(id) {
-  const plant = id === "seed",
+  if (route >= 0) return menu("bag", "Nur in Willow Bay möglich.");
+  const plant = B.items[id].kind === "seed",
     p = { x: pos.x + Math.sin(angle) * 1.6, z: pos.z + Math.cos(angle) * 1.6 };
   if (!data.bag[id]) return;
   if (plant && (inside || Math.hypot(p.x, p.z) > 20))
@@ -471,7 +678,7 @@ function place(id) {
       "bag",
       "Vor dir ist zu wenig Platz. Versuche eine andere Stelle.",
     );
-  if (plant) data.garden.push({ ...p, at: Date.now() });
+  if (plant) data.garden.push({ ...p, crop: B.crops[id], at: Date.now() });
   else data.placed.push({ ...p, id, inside, rotation: angle + Math.PI });
   if (!--data.bag[id]) delete data.bag[id];
   close();
@@ -481,6 +688,15 @@ function place(id) {
   tone(490);
 }
 function candidates() {
+  if (route >= 0)
+    return [
+      { x: 0, z: 7, type: "dock" },
+      ...voyages.points
+        .map((p, i) => ({ ...p, i, type: "treasure" }))
+        .filter((p) => p.model.visible),
+    ]
+      .filter((p) => distance(p, pos) < 2.1)
+      .sort((a, b) => distance(a, pos) - distance(b, pos));
   let list = world.spots.filter((p) => (p.type === "exit") === inside);
   if (!inside)
     list.push(
@@ -498,6 +714,8 @@ function candidates() {
     .sort((a, b) => distance(a, pos) - distance(b, pos));
 }
 function label(p) {
+  if (p.type === "dock") return "Heimfahrt";
+  if (p.type === "treasure") return "Untersuchen";
   return p.type === "npc"
     ? B.names[p.i]
     : p.type === "resource"
@@ -508,6 +726,8 @@ function label(p) {
 }
 function interact(p) {
   if (!p) return menu("map");
+  if (p.type === "dock") return teleport(false, 0, 21);
+  if (p.type === "treasure") return notify(act("explore", route + ":" + p.i));
   if (p.type === "exit") return teleport(false, -6, -1.3);
   if (p.type === "npc") {
     focusNpc = p.i;
@@ -523,11 +743,16 @@ function interact(p) {
     if (left > 0)
       return notify("Ernte in " + Math.ceil(left / 1000) + " Sekunden");
     data.garden.splice(data.garden.indexOf(p.source), 1);
-    return notify(act("gather", "carrot"));
+    return notify(act("gather", p.crop || "carrot"));
   }
   if (p.type === "placed") {
     current = p;
-    return show(name(p.id), btn("take", "Einpacken") + btn("spin", "Drehen"));
+    return show(
+      name(p.id),
+      btn("take", "Einpacken") +
+        btn("spin", "Drehen") +
+        btn("dye", "Färben · " + dyes[((p.dye || 0) + 1) % 4]),
+    );
   }
   if (p.type === "fish") {
     close();
@@ -588,6 +813,8 @@ document.addEventListener("click", (e) => {
       if (!playing) data = B.fresh($("name").value);
       data.color = $("color").value;
       data.hair = $("hair").value;
+      for (const field of ["skin", "hat", "hairStyle"])
+        data[field] = $(field).value;
       if (!playing) return start();
       makePlayer();
       save();
@@ -605,6 +832,10 @@ document.addEventListener("click", (e) => {
     case "gift":
     case "talk":
       return menu("npc", act(a, focusNpc));
+    case "travel":
+      return travel(Number(id));
+    case "errand":
+    case "cook":
     case "quest":
     case "upgrade":
     case "craft":
@@ -619,11 +850,19 @@ document.addEventListener("click", (e) => {
     case "place":
       return place(id);
     case "plant":
-      return place("seed");
+      return place(id);
     case "take":
       data.placed.splice(data.placed.indexOf(current.source), 1);
       close();
       return notify(act("gather", current.id));
+    case "dye": {
+      const p = current.source;
+      p.dye = ((p.dye || 0) + 1) % 4;
+      recolor(props.get(p), p.dye);
+      save();
+      close();
+      return notify(dyes[p.dye]);
+    }
     case "spin":
       current.source.rotation += Math.PI / 2;
       props.get(current.source).rotation.y = current.source.rotation;
@@ -683,6 +922,7 @@ onkeydown = (e) => {
     e.preventDefault();
     use();
   }
+  if (e.code === "KeyJ") menu("journal");
   if (e.code === "KeyI") menu("bag");
   if (e.code === "KeyM") menu("map");
   if (e.code === "Escape") menu("settings");
@@ -748,7 +988,10 @@ function frame(ms) {
   const wet =
     !inside &&
     (weather === "rain" ||
-      (weather === "auto" && Math.floor(Date.now() / 1800000) % 5 === 0));
+      (weather === "auto" &&
+        ["Nieselregen", "Regen", "Gewitter", "Schneefall"].includes(
+          today.weather,
+        )));
   const night = !inside && (h < 6 || h >= 20),
     dusk = !inside && !night && (h >= 17 || h < 8);
   if (Math.floor(t) !== lastTick) {
@@ -783,12 +1026,13 @@ function frame(ms) {
   if (wet) {
     rain.position.set(pos.x, 0, pos.z);
     for (let i = 1; i < coords.length; i += 3) {
-      coords[i] -= dt * 14;
+      coords[i] -= dt * (today.weather === "Schneefall" ? 2 : 14);
       if (coords[i] < 0) coords[i] += 15;
     }
     drops.attributes.position.needsUpdate = true;
   }
-  world.update(t, wet ? 1.8 : 1);
+  world.update(t, wet ? 1.8 : 1, night || dusk);
+  voyages.update(t);
   const down = (a, b) => Number(keys.has(a) || keys.has(b));
   let moving = false;
   if (playing && !panel.open) {
@@ -800,9 +1044,11 @@ function frame(ms) {
       angle = Math.atan2(x, z) + yaw;
       const step = dt * (keys.has("ShiftLeft") ? 7 : 4.2);
       const can = (p) =>
-        inside
-          ? Math.abs(p.x) < 4.9 && Math.abs(p.z) < 4
-          : clearAt(p) || (Math.abs(p.x) < 1.15 && p.z >= 22 && p.z < 27);
+        route >= 0
+          ? Math.hypot(p.x, p.z) < 10
+          : inside
+            ? Math.abs(p.x) < 4.9 && Math.abs(p.z) < 4
+            : clearAt(p) || (Math.abs(p.x) < 1.15 && p.z >= 22 && p.z < 27);
       const nx = pos.x + Math.sin(angle) * step,
         nz = pos.z + Math.cos(angle) * step;
       if (can({ x: nx, z: pos.z })) pos.x = nx;
@@ -814,13 +1060,15 @@ function frame(ms) {
   player.rotation.y = playing ? angle : 0;
   player.userData.animate(t, moving);
   for (const p of people) {
+    const schedule =
+      now.getHours() < 10 ? [0, 14] : now.getHours() < 17 ? [0, 0] : [5, 4];
     const phase = t * 0.29 + p.i * 3 + now.getHours(),
       walk = Math.cos(phase) > 0.05 && distance(p, pos) > 2.3 && !panel.open;
     if (walk) {
       const a = phase * 1.8 + p.i,
         next = {
-          x: p.baseX + Math.cos(a) * 1.4,
-          z: p.baseZ + Math.sin(a) * 1.4,
+          x: p.baseX * 0.72 + schedule[0] * 0.28 + Math.cos(a) * 1.4,
+          z: p.baseZ * 0.72 + schedule[1] * 0.28 + Math.sin(a) * 1.4,
         };
       const dir = Math.atan2(next.x - p.x, next.z - p.z),
         speed = Math.min(distance(p, next), dt * 0.68);
@@ -834,7 +1082,11 @@ function frame(ms) {
       }
     } else p.model.rotation.y = Math.atan2(pos.x - p.x, pos.z - p.z);
     p.model.position.set(p.x, 0, p.z);
-    p.model.userData.animate(t, walk);
+    p.model.userData.animate(
+      t,
+      walk,
+      panel.open && mode === "npc" && focusNpc === p.i,
+    );
   }
   for (const r of resources)
     if (B.items[r.id].kind === "bug")
@@ -853,11 +1105,15 @@ function frame(ms) {
         : "Warten …"
       : nearest
         ? label(nearest)
-        : "Karte") + "　E";
+        : route >= 0
+          ? "Journal"
+          : "Karte") + "　E";
   if ($("use").textContent !== prompt) $("use").textContent = prompt;
   const focus = inside ? { x: 0, z: 0 } : playing ? pos : { x: -2, z: 1 };
   const d =
-    (inside ? 12 : playing ? 10 : 14) * zoom * (camera.aspect < 1 ? 1.2 : 1);
+    (inside ? 12 : route >= 0 ? 15 : playing ? 10 : 14) *
+    zoom *
+    (camera.aspect < 1 ? 1.2 : 1);
   const a = playing ? yaw : Math.sin(t * 0.09) * 0.15 - 0.24;
   camera.position.set(
     focus.x + d * Math.sin(a),

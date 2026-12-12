@@ -8,6 +8,11 @@ WASD oder Pfeile bewegen die Figur. Shift beschleunigt, E interagiert, I öffnet
 
 Die Uhr folgt der Ortszeit. Im Inselmenü lassen sich Licht und Wetter einstellen. Standardmäßig ist das Tageslicht fest eingestellt. Automatisches Speichern erfolgt lokal im Browser. Sichere deinen Stand vor einem Gerätewechsel im Menü als JSON.
 
+## Inseljournal · 0.2
+Klicke auf das Ziel oder drücke J. Hier findest du den Tagesauftrag, die Küche, deine Nachbarschaft und den Fahrplan. Die drei Ziele öffnen nach Kapitel 6, 7 und 8. Auf den Ausflugsinseln kannst du jeden Fund einmal pro Kalendertag einsammeln. Am Steg oder über das Journal kommst du zurück. Gib Entdeckungen im Archiv ab und melde dich am Leuchtturm.
+
+Im Markt gibt es Saatgut für fünf Gemüsearten. Wähle in der Tasche „Säen“ und ernte nach zwei Minuten mit E. Über die Küche verwandelst du Zutaten in Mahlzeiten. Bereits aufgestellte Möbel kannst du mit E umfärben. Spielstände aus 0.1 werden beim Laden ergänzt.
+
 ## Entwicklung
 
 Für einen direkten Start genügt index.html mit den mitgelieferten Dateien und aktiviertem WebGL. Mit Node 22 und npm ci stehen npm run dev und die Browserprüfung node qa.cjs zur Verfügung. Die Browserprüfung setzt eine lokale Chrome-Installation unter Windows voraus. npm test prüft die Spielregeln. npm run build erzeugt die statischen Dateien in dist. GitHub Pages veröffentlicht den Projektstamm von main über den integrierten Pages-Workflow.

@@ -27,6 +27,8 @@ const { chromium } = require("playwright"),
     await p.click("#play");
     await p.click("[data-do=begin]");
     await shot("village");
+    assert.ok(await p.evaluate(()=>world.spots.every(p=>clearAt(p))));
+
     await p.keyboard.down("d");
     await p.waitForTimeout(500);
     await p.keyboard.up("d");
@@ -87,11 +89,14 @@ const { chromium } = require("playwright"),
       close();
     });
     assert.equal(await p.evaluate(() => data.placed.length), 1);
+    await p.evaluate(()=>interact({...data.placed[0],source:data.placed[0],type:'placed'}));
+    await p.click('[data-do=dye]');
     await shot("furnished");
     await p.reload();
     await p.click("#play");
     assert.equal(await p.evaluate(() => data.placed.length), 1);
-    console.log("Placement persisted");
+    assert.equal(await p.evaluate(()=>data.placed[0].dye),1);
+    console.log("Placement and dye persisted");
   } finally {
     await b.close();
   }
