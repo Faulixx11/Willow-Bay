@@ -173,6 +173,7 @@ const titles = {
   workbench: "Werkbank",
   beacon: "Leuchtturm",
   fish: "Angeln",
+  hotel: "Rezeption",
   exit: "Nach draußen",
   garden: "Beet",
   placed: "Möbel",
@@ -252,7 +253,60 @@ function recolor(mesh, dye = 0) {
     obj.material = paint.get(key);
   });
 }
+let roomIndex = 0;
+const reception = new T.Group();
+world.inside.add(reception);
+const lobbyFurniture = [
+  ["table", 0, -1.7],
+  ["sofa", -3, 0],
+  ["planter", 3, 2],
+  ["shelf", 3, -3],
+  ["lamp", -2, -2],
+  ["rug", 0, 1],
+];
+for (const [id, x, z] of lobbyFurniture) {
+  const part = world.furniture(id);
+  part.position.set(x, 0, z);
+  reception.add(part);
+}
+const host = actor(9);
+host.position.set(0, 0, -2.8);
+reception.add(host);
+const lobbyOpen = () =>
+  data.stage >= 6 && data.house >= 1 && data.collection.length >= 5;
+const lobby = () => inside && roomIndex === 6;
+const rooms = [
+  "Wohnzimmer",
+  "Wintergarten",
+  "Atelier",
+  "Gästezimmer",
+  "Dachstudio",
+  "Keller",
+];
+const palettes = [
+  "Sand",
+  "Salbei",
+  "Lavendel",
+  "Rosenholz",
+  "Lagune",
+  "Abendgold",
+];
+const wall = new T.Mesh(
+  new T.BoxGeometry(10.55, 3.98, 0.01),
+  new T.MeshStandardMaterial(),
+);
+wall.position.set(0, 2.1, -4.4);
+world.inside.add(wall);
+function sameRoom(p) {
+  return p.inside === inside && (!inside || (p.room || 0) === roomIndex);
+}
 function refresh() {
+  reception.visible = lobby();
+  wall.material.color.set(
+    [0xf8ddaa, 0xaad7af, 0xb6ade8, 0xed9b99, 0x83ccda, 0xe9aa57][
+      lobby() ? 4 : data.walls[roomIndex]
+    ],
+  );
   const day = B.dayKey();
   if (stamp !== day) {
     stamp = day;
@@ -280,6 +334,10 @@ function refresh() {
     mesh.rotation.y = p.rotation || 0;
     (p.inside ? world.inside : world.outside).add(mesh);
     props.set(p, mesh);
+  }
+  for (const [p, mesh] of props) {
+    mesh.visible = !p.inside || (p.room || 0) === roomIndex;
+    if (!p.inside) mesh.position.y = BayLand.height(data, p);
   }
   for (let r of resources)
     r.model.visible = !(Date.now() - data.harvested[r.i] < 90000);
@@ -357,6 +415,57 @@ function menu(kind, msg = "") {
         ),
       )
       .join("") || "<p>Die Tasche ist leer.</p>";
+  if (kind === "dive")
+    return show(
+      "Tauchbucht",
+      BayDive.render(data, btn, row) + btn("journal", "Journal"),
+      msg,
+    );
+  if (kind === "hotel")
+    return show(
+      "Hafenhotel · Designstudio",
+      data.stage >= 6
+        ? (lobbyOpen() && !lobby()
+            ? btn("lobby", "Zur Rezeption", "", "primary")
+            : "") + BayHotel.render(data, btn, row)
+        : "<p>Eröffne die Abendfähre in Kapitel 6.</p>",
+      msg,
+    );
+  if (kind === "land")
+    return show(
+      "Inselgestaltung",
+      inside || route !== -1
+        ? "<p>Gehe zurück auf die Hauptinsel.</p>"
+        : BayLand.render(data, btn, row),
+      msg,
+    );
+  if (kind === "bank")
+    return show(
+      "Inselbank",
+      '<section class="postcard">Tasche · ' +
+        data.coins +
+        " ◉<br>Sparbuch · " +
+        data.bank +
+        " ◉<br>Hausrate offen · " +
+        data.debt +
+        " ◉</section>" +
+        [
+          ["deposit", "Einzahlen"],
+          ["withdraw", "Abheben"],
+          ["repay", "Tilgen"],
+        ]
+          .map(([a, label]) =>
+            row(label, btn(a, "Bis 25") + btn(a, "Alles", "all")),
+          )
+          .join("") +
+        "<p>Seit Kontoeröffnung · Einnahmen " +
+        data.earned +
+        " ◉ · Ausgaben " +
+        data.spent +
+        " ◉</p><p>Keine Zinsen oder Fristen. Die nächste Erweiterung ist nach der Tilgung möglich.</p>" +
+        btn("journal", "Journal"),
+      msg,
+    );
   if (kind === "journal" || (kind === "map" && route >= 0)) {
     const remaining = B.routes
       .map((label, i) =>
@@ -402,6 +511,16 @@ function menu(kind, msg = "") {
         btn("kitchen", "Küche") +
         btn("catalog", "Fundbuch") +
         btn("neighbors", "Nachbarn") +
+        "<h3>Inselprojekte</h3>" +
+        btn("dive", "Tauchen") +
+        btn(
+          "hotel",
+          data.stage >= 6 ? "Hafenhotel & Studio" : "Hotel · Kapitel 6",
+        ) +
+        btn("land", "Gestalten") +
+        btn("bank", "Inselbank") +
+        btn("photo", "Foto speichern") +
+        (inside && !lobby() ? btn("home", "Zimmer wechseln") : "") +
         "<h3>Fahrplan</h3>" +
         (route >= 0
           ? btn("return", "Zurück nach Willow Bay", "", "primary")
@@ -541,9 +660,26 @@ function menu(kind, msg = "") {
         (6 + data.house * 6) +
         " Möbelstücke</p>" +
         btn("enter", "Eintreten", "", "primary") +
-        (data.house < 3
-          ? btn("upgrade", "Ausbauen · " + B.upgrades[data.house] + " ◉")
-          : ""),
+        rooms
+          .slice(1, 1 + Math.min(5, Math.max(0, data.house - 2)))
+          .map((n, i) => btn("enter", n, i + 1))
+          .join("") +
+        (inside
+          ? row(
+              rooms[roomIndex],
+              btn(
+                "wall",
+                "Wandfarbe · " + palettes[lobby() ? 4 : data.walls[roomIndex]],
+              ),
+            )
+          : "") +
+        btn("bank", "Inselbank") +
+        (data.debt
+          ? "Offene Rate: " + data.debt + " ◉"
+          : data.house < B.upgrades.length
+            ? btn("finance", "Zinsfrei finanzieren") +
+              btn("upgrade", "Ausbauen · " + B.upgrades[data.house] + " ◉")
+            : ""),
       msg,
     );
   if (kind === "map") {
@@ -640,10 +776,12 @@ function menu(kind, msg = "") {
     $("weather").value = weather;
   }
 }
-function teleport(room, x, z) {
+function teleport(room, x, z, index = 0) {
+  roomIndex = index;
   route = -1;
   voyages.group.visible = false;
   inside = room;
+  refresh();
   world.inside.visible = room;
   world.outside.visible = !room;
   pos.x = x;
@@ -654,6 +792,7 @@ function teleport(room, x, z) {
   close();
 }
 function place(id) {
+  if (lobby()) return menu("bag", "Einrichten kannst du dein eigenes Haus.");
   if (route >= 0) return menu("bag", "Nur in Willow Bay möglich.");
   const plant = B.items[id].kind === "seed",
     p = { x: pos.x + Math.sin(angle) * 1.6, z: pos.z + Math.cos(angle) * 1.6 };
@@ -671,7 +810,7 @@ function place(id) {
     world.spots.some(
       (o) => (o.type === "exit") === inside && distance(o, p) < 1.25,
     ) ||
-    data.placed.some((o) => o.inside === inside && distance(o, p) < 1.5) ||
+    data.placed.some((o) => sameRoom(o) && distance(o, p) < 1.5) ||
     (!inside && data.garden.some((o) => distance(o, p) < 1.2))
   )
     return menu(
@@ -679,12 +818,19 @@ function place(id) {
       "Vor dir ist zu wenig Platz. Versuche eine andere Stelle.",
     );
   if (plant) data.garden.push({ ...p, crop: B.crops[id], at: Date.now() });
-  else data.placed.push({ ...p, id, inside, rotation: angle + Math.PI });
+  else
+    data.placed.push({
+      ...p,
+      id,
+      inside,
+      room: inside ? roomIndex : 0,
+      rotation: angle + Math.PI,
+    });
   if (!--data.bag[id]) delete data.bag[id];
   close();
   save();
   refresh();
-  notify(plant ? "Die Möhren wachsen." : "Aufgestellt!");
+  notify(plant ? name(B.crops[id]) + " wächst." : "Aufgestellt!");
   tone(490);
 }
 function candidates() {
@@ -697,6 +843,11 @@ function candidates() {
     ]
       .filter((p) => distance(p, pos) < 2.1)
       .sort((a, b) => distance(a, pos) - distance(b, pos));
+  if (lobby())
+    return [
+      { x: 0, z: -1.7, type: "hotel" },
+      { x: 0, z: 4, type: "exit" },
+    ].filter((p) => distance(p, pos) < 2.1);
   let list = world.spots.filter((p) => (p.type === "exit") === inside);
   if (!inside)
     list.push(
@@ -706,7 +857,7 @@ function candidates() {
     );
   list.push(
     ...data.placed
-      .filter((p) => p.inside === inside)
+      .filter(sameRoom)
       .map((p) => ({ ...p, type: "placed", source: p })),
   );
   return list
@@ -728,7 +879,8 @@ function interact(p) {
   if (!p) return menu("map");
   if (p.type === "dock") return teleport(false, 0, 21);
   if (p.type === "treasure") return notify(act("explore", route + ":" + p.i));
-  if (p.type === "exit") return teleport(false, -6, -1.3);
+  if (p.type === "exit")
+    return lobby() ? teleport(false, 0, 21) : teleport(false, -6, -1.3);
   if (p.type === "npc") {
     focusNpc = p.i;
     return menu("npc", act("talk", p.i));
@@ -784,6 +936,7 @@ function use() {
 }
 let nearby = [];
 function start() {
+  BayLand.sync(data, world.outside);
   playing = true;
   $("title").hidden = true;
   $("hud").hidden = false;
@@ -824,19 +977,57 @@ document.addEventListener("click", (e) => {
     case "pick":
       close();
       return interact(nearby[id]);
+    case "lobby":
+      if (lobbyOpen()) teleport(true, 0, 1.3, 6);
+      return;
     case "enter":
       angle = Math.PI;
-      return teleport(true, 0, 1.5);
+      return teleport(true, 0, 1.5, Number(id));
     case "return":
       return teleport(false, 0, 4);
     case "gift":
     case "talk":
       return menu("npc", act(a, focusNpc));
+    case "photo": {
+      close();
+      ring.visible = false;
+      renderer.render(scene, camera);
+      const link = document.createElement("a");
+      link.download = "Willow-Bay-" + B.dayKey() + ".png";
+      link.href = renderer.domElement.toDataURL();
+      link.click();
+      return;
+    }
+    case "wall":
+      data.walls[roomIndex] = (data.walls[roomIndex] + 1) % 6;
+      save();
+      refresh();
+      return menu("home");
+    case "landAction": {
+      if (inside || route !== -1) return;
+      const result = BayLand.act(data, id, pos, angle, clearAt, [
+        ...world.spots,
+        ...resources,
+        ...data.placed.filter((x) => !x.inside),
+        ...data.garden,
+      ]);
+      BayLand.sync(data, world.outside);
+      save();
+      refresh();
+      return menu("land", result);
+    }
+    case "hotelAction":
+    case "diveAction":
+      return menu(mode, act(a, id));
     case "travel":
       return travel(Number(id));
     case "errand":
     case "cook":
     case "quest":
+    case "deposit":
+    case "withdraw":
+    case "repay":
+    case "finance":
     case "upgrade":
     case "craft":
     case "buy":
@@ -907,6 +1098,7 @@ panel.onchange = async (e) => {
     if (!loaded) return menu("settings", "Ungültiger Spielstand");
     if (confirm("Aktuellen Spielstand durch diese Sicherung ersetzen?")) {
       data = loaded;
+      BayLand.sync(data, world.outside);
       makePlayer();
       teleport(false, 0, 4);
       save();
@@ -1047,7 +1239,12 @@ function frame(ms) {
         route >= 0
           ? Math.hypot(p.x, p.z) < 10
           : inside
-            ? Math.abs(p.x) < 4.9 && Math.abs(p.z) < 4
+            ? (!lobby() ||
+                lobbyFurniture.every(
+                  ([id, x, z]) => id === "rug" || distance(p, { x, z }) > 0.95,
+                )) &&
+              Math.abs(p.x) < 4.9 &&
+              Math.abs(p.z) < 4
             : clearAt(p) || (Math.abs(p.x) < 1.15 && p.z >= 22 && p.z < 27);
       const nx = pos.x + Math.sin(angle) * step,
         nz = pos.z + Math.cos(angle) * step;
@@ -1056,7 +1253,13 @@ function frame(ms) {
       if (fishing) fishing = null;
     }
   }
-  player.position.set(pos.x, 0, pos.z);
+  player.position.set(
+    pos.x,
+    inside || route !== -1 ? 0 : BayLand.height(data, pos),
+    pos.z,
+  );
+  if (lobby())
+    host.userData.animate(t, false, distance(pos, { x: 0, z: -1.7 }) < 2.1);
   player.rotation.y = playing ? angle : 0;
   player.userData.animate(t, moving);
   for (const p of people) {
@@ -1081,7 +1284,7 @@ function frame(ms) {
         p.model.rotation.y = dir;
       }
     } else p.model.rotation.y = Math.atan2(pos.x - p.x, pos.z - p.z);
-    p.model.position.set(p.x, 0, p.z);
+    p.model.position.set(p.x, BayLand.height(data, p), p.z);
     p.model.userData.animate(
       t,
       walk,

@@ -1,5 +1,8 @@
 "use strict";
 const assert = require("node:assert/strict");
+require("./hotel.js");
+require("./landscape.js");
+require("./diving.js");
 require("./logic.js");
 const { fresh, load, act, items, recipes, goal } = globalThis.Bay;
 const state = fresh("Vale");
@@ -154,3 +157,53 @@ assert.deepEqual(load(JSON.stringify(state)), state);
 console.log(
   "Legacy migration, errands, 18 discoveries, cooking and all 12 story goals passed",
 );
+const estate = fresh("Anker");
+act(estate, "deposit", "all");
+assert.equal(estate.bank, 35);
+act(estate, "withdraw", "all");
+act(estate, "finance");
+act(estate, "finance");
+assert.equal(estate.house, 1);
+act(estate, "repay", "all");
+assert.equal(estate.debt, 85);
+estate.coins = 20000;
+act(estate, "repay", "all");
+for (let i = 1; i < 10; i++) act(estate, "upgrade");
+assert.equal(estate.house, 9);
+assert.equal(
+  estate.spent,
+  Bay.upgrades.reduce((a, b) => a + b),
+);
+estate.stage = 6;
+estate.collection = ["shell", "wood", "apple", "stone", "flower"];
+estate.bag.pie = 1;
+for (const k of [
+  "toolpiano",
+  "tile0",
+  "toollamp",
+  "tile1",
+  "toolbed",
+  "tile2",
+  "wall",
+  "plot",
+  "finish",
+  "welcome",
+  "serve",
+  "expand",
+])
+  act(estate, "hotelAction", k);
+assert.equal(estate.hotel.done, 1);
+assert.deepEqual(load(JSON.stringify(estate)), estate);
+estate.bag.stone = 1;
+BayLand.act(estate, "path", { x: 0, z: 0 }, 0, () => true);
+assert.equal(estate.land.length, 1);
+assert.deepEqual(load(JSON.stringify(estate)), estate);
+BayLand.act(estate, "undo", { x: 0, z: 0 }, 0, () => true);
+assert.equal(estate.bag.stone, 1);
+assert.equal(estate.land.length, 0);
+const previous = fresh("0.2");
+for (const k of ["land", "hotel", "walls", "debt", "earned", "spent", "bank"])
+  delete previous[k];
+assert.deepEqual(load(JSON.stringify(previous)), fresh("0.2"));
+assert.equal(new Set(BayDive.species).size, 34);
+console.log("Bank, expansions, design, landscape, save upgrade passed");

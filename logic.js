@@ -57,6 +57,7 @@ globalThis.Bay = (() => {
     juice: ["Sonnenmost", 36, { carrot: 1, apple: 1 }],
     roast: ["Ofenkürbis", 44, { pumpkin: 1, honey: 1 }],
   };
+  catalog.dive = BayDive.species.map((label, i) => ["dive" + i, label, 22 + i]);
   catalog.meal = Object.entries(dishes).map(([id, [label, value]]) => [
     id,
     label,
@@ -150,7 +151,7 @@ globalThis.Bay = (() => {
     rug: { flower: 3, shell: 1 },
     shelf: { wood: 5, stone: 2 },
   };
-  const upgrades = [120, 300, 600];
+  const upgrades = [120, 300, 600, 850, 1150, 1500, 1900, 2400, 3000];
   const npcs = [
     {
       name: "Mira",
@@ -361,6 +362,13 @@ globalThis.Bay = (() => {
   function fresh(name) {
     return {
       version: 1,
+      land: [],
+      hotel: BayHotel.fresh(),
+      bank: 0,
+      debt: 0,
+      earned: 0,
+      spent: 0,
+      walls: [0, 1, 2, 3, 4, 5],
       errand: "",
       trips: {},
       skin: "#efb888",
@@ -408,6 +416,26 @@ globalThis.Bay = (() => {
       const s = JSON.parse(raw);
       if (!object(s)) return null;
       const defaults = fresh(s.name);
+      for (const field of [
+        "land",
+        "hotel",
+        "bank",
+        "debt",
+        "earned",
+        "spent",
+        "walls",
+      ])
+        if (!(field in s)) s[field] = defaults[field];
+      if (
+        !BayHotel.valid(s.hotel) ||
+        !BayLand.valid(s.land) ||
+        ![s.bank, s.debt, s.earned, s.spent].every(whole) ||
+        s.debt > (upgrades[s.house - 1] || 0) ||
+        !Array.isArray(s.walls) ||
+        s.walls.length !== 6 ||
+        !s.walls.every((i) => whole(i) && i < 6)
+      )
+        return null;
       for (const field of ["friends", "lastGift", "met", "lastTalk"]) {
         if (Array.isArray(s[field]) && s[field].length === 6)
           s[field].push(...defaults[field].slice(6));
@@ -458,6 +486,10 @@ globalThis.Bay = (() => {
             known(p.id) &&
             items[p.id].kind === "furniture" &&
             typeof p.inside === "boolean" &&
+            (p.room === undefined ||
+              (whole(p.room) &&
+                p.room < 6 &&
+                p.room <= Math.max(0, s.house - 2))) &&
             Number.isFinite(p.rotation) &&
             (p.dye === undefined || (whole(p.dye) && p.dye <= 3)),
         ) ||
@@ -491,7 +523,8 @@ globalThis.Bay = (() => {
         total +
         ")"
       );
-    if (s.house < 3) return "Wohnen am Meer · Erweitere dein Haus auf Stufe 3.";
+    if (s.house < upgrades.length)
+      return "Wohnen am Meer · Erweitere dein Haus auf Stufe 9.";
     return "Willow Bay blüht · Besuche deine Nachbarn für neue Tageswünsche.";
   }
   function give(s, id, n = 1) {
@@ -540,6 +573,32 @@ globalThis.Bay = (() => {
     return [greeting, request].filter(Boolean).join(" ");
   }
   function act(s, action, key) {
+    const before = s.coins;
+    const result = transaction(s, action, key);
+    if (action !== "deposit" && action !== "withdraw") {
+      const delta = s.coins - before;
+      if (delta > 0) s.earned += delta;
+      if (delta < 0) s.spent -= delta;
+    }
+    return result;
+  }
+  function transaction(s, action, key) {
+    if (["deposit", "withdraw", "repay"].includes(action)) {
+      const from = action === "withdraw" ? "bank" : "coins";
+      const amount = Math.min(
+        s[from],
+        action === "repay" ? s.debt : Infinity,
+        key === "all" ? Infinity : 25,
+      );
+      if (!amount) return "Kein Betrag verfügbar.";
+      s[from] -= amount;
+      if (action === "repay") s.debt -= amount;
+      else s[from === "coins" ? "bank" : "coins"] += amount;
+      return amount + " ◉ gebucht.";
+    }
+    if (action === "hotelAction")
+      return s.stage >= 6 ? BayHotel.act(s, key) : "Die Abendfähre fehlt noch.";
+    if (action === "diveAction") return BayDive.act(s, key);
     const day = dayKey();
     if (action === "errand") {
       const event = BayCalendar.info();
@@ -585,9 +644,15 @@ globalThis.Bay = (() => {
       s.coins += reward;
       return next[3] + " (+" + reward + " Willow Coins)";
     }
-    if (action === "upgrade") {
+    if (action === "upgrade" || action === "finance") {
+      if (s.debt) return "Bitte tilge zuerst die letzte Ausbaurate.";
       const cost = upgrades[s.house];
       if (!cost) return "Dein Haus ist vollständig ausgebaut.";
+      if (action === "finance") {
+        s.debt = cost;
+        s.house++;
+        return "Ausbau abgeschlossen. Zahle freiwillig und zinsfrei in der Inselbank.";
+      }
       if (s.coins < cost)
         return "Für den Ausbau fehlen " + (cost - s.coins) + " Willow Coins.";
       s.coins -= cost;

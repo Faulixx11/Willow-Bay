@@ -62,6 +62,56 @@ const { chromium } = require("playwright"),
       await p.evaluate(() => [data.hat, Object.keys(data.trips).length]),
       ["straw", 3],
     );
+    await p.click("#goal");
+    await p.click("[data-do=dive]");
+    await p.click("[data-key=enter0]");
+    await p.click("[data-key=down]");
+    await p.screenshot({ path: "qa/dive.jpg" });
+    await p.click("[data-key=shore]");
+    await p.evaluate(() => {
+      data.house = 3;
+      data.collection = ["stone", "wood", "apple", "flower", "shell"];
+      menu("journal");
+    });
+    await p.click("[data-do=hotel]");
+    await p.click("[data-key=wall]");
+    await p.screenshot({ path: "qa/studio.jpg" });
+    await p.click("[data-do=lobby]");
+    assert.equal(await p.evaluate(() => lobby() && reception.visible), true);
+    await p.evaluate(() => {
+      pos.z = -0.3;
+      use();
+    });
+    await p.waitForSelector("[data-key=wall]");
+    await p.evaluate(() => {
+      teleport(false, 0, 4);
+      menu("home");
+    });
+    await p.click('[data-do=enter][data-key="1"]');
+    await p.evaluate(() => {
+      data.bag.stool = 1;
+      angle = Math.PI;
+      place("stool");
+    });
+    assert.equal(await p.evaluate(() => data.placed[0].room), 1);
+    await p.evaluate(() => teleport(true, 0, 1.5));
+    assert.equal(
+      await p.evaluate(() => props.get(data.placed[0]).visible),
+      false,
+    );
+    await p.evaluate(() => {
+      teleport(false, 0, 4);
+      menu("land");
+    });
+    await p.waitForSelector("[data-do=landAction]");
+    await p.evaluate(() => menu("bank"));
+    await p.click("[data-do=deposit][data-key=all]");
+    assert.equal(await p.evaluate(() => data.coins), 0);
+    await p.reload();
+    await p.click("#play");
+    assert.ok(
+      await p.evaluate(() => data.bank > 0 && data.placed[0].room === 1),
+    );
     assert.deepEqual(errors, []);
     console.log(
       "Mobile: style, journal, kitchen, corn harvest, 3 voyages and saves passed",
